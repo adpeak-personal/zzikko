@@ -26,12 +26,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: report.title,
     description: report.summary,
     alternates: { canonical: `${SITE_URL}/sise/${report.slug}` },
+    /*
+     * ⚠️ **og 이미지로 시세표 원본(`sheet.imageUrl`)을 쓰지 않는다.**
+     *    시세표는 매장이 올린 광고물이라 상호·전화번호·카톡 아이디가 박혀 있다.
+     *    그걸 og 에 걸면 우리 글을 공유할 때마다 **남의 매장 광고가 미리보기로 나간다.**
+     *    본문 표는 `SiseTable` 이 숫자로 다시 그리므로 원본은 어차피 화면에 안 보이고,
+     *    원본은 어드민에서 근거로 남겨 둘 뿐이다. 그래서 여기선 비워서
+     *    `articleOg` 가 사이트 기본 이미지(`DEFAULT_OG_IMAGE`)로 떨어지게 둔다.
+     */
     openGraph: articleOg({
       title: report.title,
       description: report.summary,
       publishedTime: report.publishedAt,
       modifiedTime: report.updatedAt,
-      image: report.sheet.imageUrl,
     }),
   };
 }
