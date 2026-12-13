@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import type { MvnoPlan } from '@/lib/types';
 import { formatNumber } from '@/lib/utils';
 
@@ -112,6 +112,20 @@ export function UsimHero({ plans }: { plans: MvnoPlan[] }) {
 
   return (
     <section>
+      {/*
+       * 홈의 `h1` 이다.
+       *
+       * 이 자리에 제목을 넣기 전까지 **홈에 h1 이 하나도 없었다**(실측). 검색엔진이
+       * "이 페이지가 무엇에 관한 것인가" 를 읽는 첫 자리라, 비워 두면 title 과 본문만 보고
+       * 짐작한다. 섹션 제목은 전부 `h2`(SectionHeader) 라 여기가 비면 단계가 h2 부터 시작한다.
+       */}
+      <h1 className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-extrabold tracking-tight text-gray-900 sm:text-2xl">
+        <span className="flex items-center gap-1.5 rounded-lg bg-zz-50 px-2.5 py-1 text-[13px] font-bold text-zz-600">
+          <Sparkles size={14} /> 유심
+        </span>
+        찍고에서 만나는 초특가 유심
+      </h1>
+
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {direct && (
           <Tile
