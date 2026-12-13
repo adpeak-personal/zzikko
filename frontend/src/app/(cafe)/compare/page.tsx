@@ -13,6 +13,7 @@ import { formatNumber } from '@/lib/utils';
 export const metadata: Metadata = {
   title: '기종 비교',
   description: '갤럭시와 아이폰을 기종별로 나란히 비교합니다. 화면·배터리·카메라·출고가를 항목별로 확인하세요.',
+  alternates: { canonical: '/compare' },
 };
 
 export const revalidate = 3600;

@@ -101,13 +101,15 @@ export function Card({ children, className, id }: { children: React.ReactNode; c
 
 export function SectionHeader({ title, href, sub }: { title: React.ReactNode; href?: string; sub?: string }) {
   return (
-    <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-      <h2 className="flex items-baseline gap-2 text-base font-bold text-gray-900">
+    <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
+      {/* 제목은 줄바꿈하지 않는다 — 좁은 화면에서 '방금 올라온 / 시세' 처럼 쪼개졌다 */}
+      <h2 className="flex min-w-0 items-baseline gap-2 whitespace-nowrap text-base font-bold text-gray-900">
         {title}
-        {sub && <span className="text-xs font-normal text-gray-400">{sub}</span>}
+        {/* 부제는 없어도 되는 설명이라 좁으면 접는다 */}
+        {sub && <span className="hidden truncate text-xs font-normal text-gray-400 sm:inline">{sub}</span>}
       </h2>
       {href && (
-        <Link href={href} className="flex items-center text-xs text-gray-400 hover:text-zz-600">
+        <Link href={href} className="flex shrink-0 items-center text-xs text-gray-400 hover:text-zz-600">
           더보기 <ChevronRight size={14} />
         </Link>
       )}

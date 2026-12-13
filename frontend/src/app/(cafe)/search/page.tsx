@@ -5,7 +5,12 @@ import { PostTable } from '@/components/board/PostTable';
 import { Pagination } from '@/components/board/Pagination';
 import { PageTitle } from '@/components/ui';
 
-export const metadata: Metadata = { title: '검색' };
+/**
+ * ⚠️ **검색 결과는 색인하지 않는다.** 검색어 조합이 무한이라 열어 두면 내용이 거의 같은
+ *    주소가 끝없이 생긴다. `follow` 는 남겨서 결과에 걸린 글로는 타고 들어가게 둔다.
+ *    `robots.ts` 에서도 막고 있는데, 그건 "들어오지 마라" 고 이건 "들어와도 색인하지 마라" 다.
+ */
+export const metadata: Metadata = { title: '검색', robots: { index: false, follow: true } };
 
 const SIZE = 15;
 

@@ -14,6 +14,7 @@ import type { SiseReport } from '@/lib/types';
 export const metadata: Metadata = {
   title: '지역별 휴대폰 성지 시세',
   description: '지역별 휴대폰 성지 시세표와 지난주 대비 변동을 정리합니다. 기종별 할부원금과 페이백을 한눈에 비교하세요.',
+  alternates: { canonical: '/sise' },
 };
 
 export const revalidate = 600;

@@ -30,9 +30,35 @@ async function loadBoard(slug: string) {
   return slug === 'all' ? ALL_BOARD : await getBoard(slug);
 }
 
-export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const board = await loadBoard((await params).slug);
-  return board ? { title: board.name, description: board.description } : { title: '게시판을 찾을 수 없습니다' };
+/**
+ * ⚠️ **게시판 목록은 같은 글을 여러 주소로 보여준다** — `?page=2`, `?category=아이폰`,
+ *    `?q=...`, `?scope=...` 이 섞이면 조합이 수십 개다. 그대로 두면 구글이 전부
+ *    따로 된 페이지로 보고 **같은 글 목록끼리 순위를 나눠 가진다**(중복 콘텐츠).
+ *
+ *    - 검색 결과(`q`)는 아예 색인하지 않는다. 조합이 무한이다.
+ *    - 쪽·말머리는 **자기 주소를 그대로** canonical 로 삼는다. 2쪽을 1쪽으로 접으면
+ *      2쪽에만 있는 글로 들어갈 길이 사라진다(구글 권고도 이쪽이다).
+ */
+export async function generateMetadata({ params, searchParams }: Params): Promise<Metadata> {
+  const { slug } = await params;
+  const board = await loadBoard(slug);
+  if (!board) return { title: '게시판을 찾을 수 없습니다' };
+
+  const { page, category, q } = await searchParams;
+  if (q) {
+    return { title: board.name, description: board.description, robots: { index: false, follow: true } };
+  }
+
+  const search = new URLSearchParams();
+  if (Number(page) > 1) search.set('page', String(Number(page)));
+  if (category) search.set('category', category);
+  const query = search.toString();
+
+  return {
+    title: board.name,
+    description: board.description,
+    alternates: { canonical: `/board/${slug}${query ? `?${query}` : ''}` },
+  };
 }
 
 export default async function BoardPage({ params, searchParams }: Params) {

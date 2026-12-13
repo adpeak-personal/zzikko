@@ -5,6 +5,7 @@ import { SellerApplyForm } from './SellerApplyForm';
 export const metadata: Metadata = {
   title: '판매자 입점 신청',
   description: '성지 시세표에 우리 매장 조건을 무료로 올리세요. 조건만 보내주시면 찍고가 대신 올려드립니다.',
+  alternates: { canonical: '/seller' },
 };
 
 const BENEFITS = [

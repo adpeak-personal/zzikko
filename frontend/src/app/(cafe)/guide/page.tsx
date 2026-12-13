@@ -3,7 +3,11 @@ import Link from 'next/link';
 import { ShieldCheck, Store, Wifi } from 'lucide-react';
 import { Card, PageTitle } from '@/components/ui';
 
-export const metadata: Metadata = { title: '이용 안내' };
+export const metadata: Metadata = {
+  title: '이용 안내',
+  description: '찍고 이용 방법과 커뮤니티 규칙, 성지 시세 보는 법을 안내합니다.',
+  alternates: { canonical: '/guide' },
+};
 
 const SECTIONS = [
   {
