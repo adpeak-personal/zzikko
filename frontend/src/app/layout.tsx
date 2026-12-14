@@ -27,6 +27,22 @@ export const metadata: Metadata = {
    * 여기선 종류만 정한다(페이지가 `twitter` 를 따로 정의하지 않는 한 이 값이 상속된다).
    */
   twitter: { card: 'summary_large_image' },
+  /*
+   * 검색엔진 소유확인.
+   *
+   * 공개되라고 있는 값이라 비밀이 아니다 — HTML 에 그대로 찍힌다. 커밋해도 된다.
+   *
+   * ⚠️ **지우면 소유확인이 풀린다.** 한 번 확인됐다고 떼면 안 된다 — 네이버·구글이
+   *    주기적으로 다시 확인하고, 없으면 등록이 해제되면서 수집도 같이 멈춘다.
+   *    실제로 11/11 에 사이트를 갈아끼우면서 옛 인증이 사라진 적이 있다.
+   *
+   * ⚠️ 네이버는 **주소 형태마다 다른 사이트로 본다**(`https://zzikko.co.kr` 과
+   *    `www.zzikko.co.kr` 과 `http://` 가 전부 따로다). 등록한 주소와 canonical 이
+   *    어긋나면 수집이 안 붙는다.
+   */
+  verification: {
+    other: { 'naver-site-verification': '43e1cec7e55f2f2a5f08c499c7b42e5efb764d67' },
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
