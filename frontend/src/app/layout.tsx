@@ -41,6 +41,7 @@ export const metadata: Metadata = {
    *    어긋나면 수집이 안 붙는다.
    */
   verification: {
+    google: 'XAdDXyqjZVQnNUaLAKQMbSeV48szMqsBGt1MLDr1L54',
     other: { 'naver-site-verification': '43e1cec7e55f2f2a5f08c499c7b42e5efb764d67' },
   },
 };
