@@ -28,6 +28,13 @@ import { SITE_URL } from '@/lib/seo';
  *    를 캐시하지 않는다.** `connection()` 이 바로 그 API 라, 이게 없으면 아래 호출이
  *    매 요청마다 백엔드로 나간다. `'default-cache'` 는 `fetch` 가 직접 준 옵션
  *    (여기선 `revalidate: 3600`)을 그대로 살려 준다.
+ *
+ * ⚠️ **모르는 `lastModified` 는 `new Date()` 로 채우지 말고 비워 둔다.**
+ *    예전엔 홈·게시판·비교에 `new Date()` 를 넣었는데, 그건 "크롤러가 긁는 순간" 이라
+ *    95개 중 45개가 매번 '방금 수정됨' 으로 나갔다. 구글은 lastmod 가 부정확하면
+ *    **그 사이트의 lastmod 를 통째로 무시한다** — 진짜 날짜가 든 나머지 50개
+ *    (기사·기종·시세·글)까지 같이 버려진다. 값이 없는 건 "모른다" 로 읽히고,
+ *    틀린 값보다 낫다. 백엔드가 그 날짜를 내려주게 되면 그때 채울 것.
  */
 export const fetchCache = 'default-cache';
 
@@ -55,12 +62,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 여기서 프리렌더가 멈춘다 — 아래는 전부 요청이 들어온 뒤에 돈다
   await connection();
 
+  // lastModified 를 비워 둔 이유는 위 주석 참고 — 이 목록은 언제 바뀌었는지 알 길이 없다
   const fixed: MetadataRoute.Sitemap = [
-    { url: SITE_URL, lastModified: new Date(), changeFrequency: 'daily', priority: 1 },
-    { url: `${SITE_URL}/sise`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },
-    { url: `${SITE_URL}/compare`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
-    { url: `${SITE_URL}/seller`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${SITE_URL}/guide`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.4 },
+    { url: SITE_URL, changeFrequency: 'daily', priority: 1 },
+    { url: `${SITE_URL}/sise`, changeFrequency: 'daily', priority: 0.9 },
+    { url: `${SITE_URL}/compare`, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${SITE_URL}/seller`, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${SITE_URL}/guide`, changeFrequency: 'monthly', priority: 0.4 },
   ];
 
   // 백엔드가 잠깐 안 되더라도 빈 사이트맵보다는 고정 주소라도 내보낸다
@@ -82,7 +90,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...fixed,
     ...data.boards.map((slug) => ({
       url: `${SITE_URL}/board/${slug}`,
-      lastModified: new Date(),
       changeFrequency: 'daily' as const,
       priority: 0.6,
     })),
@@ -96,7 +103,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // 비교 페이지 — 사이트 안에 링크가 적어 사이트맵이 중요한 쪽이다
     ...(data.compare ?? []).map((slug) => ({
       url: `${SITE_URL}/compare/${slug}`,
-      lastModified: new Date(),
       changeFrequency: 'monthly' as const,
       priority: 0.7,
     })),
