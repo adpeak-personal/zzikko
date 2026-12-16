@@ -5,8 +5,9 @@ import { writeBlogDraft, type BlogWriteInput, type WriteRow } from '../lib/blog/
 import { money, type BlogSkin } from '../lib/blog/skins.js';
 import type { PhoneSpec, SiseRow, SiseSheet } from '../types.js';
 
-const modelName = (row: SiseRow) => [row.model, row.storage].filter(Boolean).join(' ');
-const modelKey = (row: SiseRow) => JSON.stringify([row.model, row.storage]);
+type ModelRef = Pick<SiseRow, 'model' | 'storage'>;
+const modelName = (row: ModelRef) => [row.model, row.storage].filter(Boolean).join(' ');
+const modelKey = (row: ModelRef) => JSON.stringify([row.model, row.storage]);
 /**
  * 표 칸에 찍히는 금액. **양식을 따른다.**
  *
@@ -85,7 +86,7 @@ function pickFeatured(sheet: SiseSheet) {
  * ⚠️ 모델에게도 똑같은 줄을 넘긴다(`writeDraft`). 사양은 제조사 자료에 있는 것만
  *    쓰고, 비어 있으면 모델이 사양 숫자를 지어내지 않게 프롬프트에서 막는다.
  */
-function pickSpec(featured: SiseRow | undefined, specs: PhoneSpec[]) {
+function pickSpec(featured: ModelRef | undefined, specs: PhoneSpec[]) {
   const spec = featured && specs.find((item) => normalizedModel(item.name) === normalizedModel(featured.model));
   const rows = spec
     ? ([['화면', spec.display], ['배터리', spec.battery], ['후면 카메라', spec.cameraMain], ['무게', spec.weight]] satisfies [string, string][])
@@ -99,15 +100,17 @@ export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: Blo
   const label = (price: number) => priceLabel(price, skin);
   const source = `찍고 시세표 · ${sheet.datedOn}`;
   const priceColumns = ['기종 / 용량', '통신사', '가입 유형', '요금제', '할부원금'];
-  const priceRows = prices.map((row) => [
-    modelName(row), row.carrier, row.joinType, row.plan || '미기재', label(row.price),
-  ]);
-  const pageSize = Math.max(8, Math.ceil(priceRows.length / 4));
+  // 표는 **기종 수로** 나눈다. 값이 같은 조건은 줄이 하나씩 더 붙는데, 줄 수로 나누면
+  // 같은 기종이 두 표에 걸치고 표가 4장(`morePriceTexts` 의 최대)을 넘길 수 있다.
+  const pageSize = Math.max(8, Math.ceil(prices.length / 4));
   const priceCards = [];
-  for (let start = 0; start < priceRows.length; start += pageSize) {
+  for (let start = 0; start < prices.length; start += pageSize) {
     priceCards.push({
-      title: `${sheet.region} 기종별 시세${priceRows.length > pageSize ? ` (${priceCards.length + 1})` : ''}`,
-      source, columns: priceColumns, rows: priceRows.slice(start, start + pageSize),
+      title: `${sheet.region} 기종별 시세${prices.length > pageSize ? ` (${priceCards.length + 1})` : ''}`,
+      source, columns: priceColumns,
+      rows: prices.slice(start, start + pageSize).flatMap((item) => item.conditions.map((row) => [
+        modelName(row), row.carrier, row.joinType, row.plan || '미기재', label(row.price),
+      ])),
     });
   }
   const first = conditions[0];
@@ -141,7 +144,7 @@ export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: Blo
   };
   return {
     title: `${sheet.region} 휴대폰 성지 시세 정리 (${sheet.datedOn})`,
-    intro: `${sheet.region}에서 휴대폰을 바꿀 때 참고할 수 있도록 ${sheet.datedOn} 기준 찍고 시세표를 정리했어요. 아래 표에는 등록된 조건 중 기종·용량별로 가격이 가장 낮은 조건을 한 줄씩 골랐어요. 쓰고 있는 통신사를 그대로 유지할 계획이라면 가입 유형을 먼저 확인해보세요.`,
+    intro: `${sheet.region}에서 휴대폰을 바꿀 때 참고할 수 있도록 ${sheet.datedOn} 기준 찍고 시세표를 정리했어요. 아래 표에는 등록된 조건 중 기종·용량별로 가격이 가장 낮은 조건을 골랐어요. 쓰고 있는 통신사를 그대로 유지할 계획이라면 가입 유형을 먼저 확인해보세요.`,
     middle,
     outro: '시세표는 방문 전에 후보를 좁히는 데 쓰면 편해요. 매장마다 받은 조건을 기종과 용량, 가입 유형, 유지 기간 순으로 적어두고 같은 조건끼리 비교해보세요. 실제 계약 전에는 안내받은 금액이 계약서의 할부원금과 일치하는지도 확인하세요.',
     card: priceCards[0],
@@ -161,7 +164,7 @@ export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: Blo
      * 가격표마다 든 기종 — 모델에게 **어느 표에 무엇이 있는지** 알려 주는 데 쓴다.
      * 화면이나 작업기는 안 본다. 표를 나누는 규칙이 여기 하나뿐이어야 하므로 여기서 낸다.
      */
-    priceTables: priceCards.map((card) => card.rows.map(([name]) => name ?? '')),
+    priceTables: priceCards.map((card) => [...new Set(card.rows.map(([name]) => name ?? ''))]),
   };
 }
 
@@ -198,7 +201,7 @@ export async function writeDraft(
     region: sheet.region,
     datedOn: sheet.datedOn,
     skin,
-    lowest: prices.map(toWriteRow),
+    lowest: prices.map((item) => ({ ...item, conditions: item.conditions.map(toWriteRow) })),
     // 조건이 하나뿐이면 비교표가 한 줄이라 견줄 것이 없다
     featured:
       featured && conditions.length > 1

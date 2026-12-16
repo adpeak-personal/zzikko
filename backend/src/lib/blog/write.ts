@@ -35,8 +35,8 @@ export interface BlogWriteInput {
   region: string;
   datedOn: string;
   skin: BlogSkin;
-  /** 기종·용량별 최저가 한 줄씩 — 대표 시세표에 들어가는 것과 같은 자료 */
-  lowest: WriteRow[];
+  /** 기종·용량별 최저가 — 대표 시세표에 들어가는 것과 같은 자료. 값이 같은 조건은 전부 들어 있다 */
+  lowest: { model: string; storage: string; price: number; conditions: WriteRow[] }[];
   /** 대표 기종 하나를 조건별로 늘어놓은 것. 비교표에 들어간다 */
   featured: { name: string; conditions: WriteRow[] } | null;
   /** 찍고에 등록된 기기 정보 (없으면 빈 배열) */
@@ -132,7 +132,7 @@ const TONE: Record<BlogSkin['tone'], string> = {
     '"~다" 로 끝맺는 평서체로 짧게 쓴다. 독자에게 반말을 하는 게 아니라, 신문 기사처럼 담백하게 적는 것이다.',
 };
 
-const name = (row: WriteRow) => [row.model, row.storage].filter(Boolean).join(' ');
+const name = (row: Pick<WriteRow, 'model' | 'storage'>) => [row.model, row.storage].filter(Boolean).join(' ');
 
 function buildPrompt(input: BlogWriteInput): string {
   const { region, datedOn, skin, lowest, featured, device, note, priceTables, report } = input;
@@ -181,7 +181,11 @@ function buildPrompt(input: BlogWriteInput): string {
 
   lines.push('', `# ${region} ${datedOn} 기종별 최저가`);
   for (const row of lowest) {
-    lines.push(`- ${name(row)}: ${row.carrier} ${row.joinType} ${won(row.price)} (요금제 ${row.plan || '미기재'})`);
+    const conditions = row.conditions.map((c) => `${c.carrier} ${c.joinType} (요금제 ${c.plan || '미기재'})`);
+    lines.push(`- ${name(row)}: ${won(row.price)} — ${conditions.join(' / ')}`);
+  }
+  if (lowest.some((row) => row.conditions.length > 1)) {
+    lines.push('', '조건이 "/" 로 둘 이상 적힌 기종은 **값이 똑같은 것**이다. 하나만 싸다고 쓰지 말고 모두 말해라.');
   }
 
   const payback = lowest.filter((row) => row.price < 0);

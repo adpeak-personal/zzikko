@@ -71,13 +71,35 @@ export function compareSheets(current: SiseRow[], previous: SiseRow[]): SiseComp
   };
 }
 
-/** 기종별 최저가 — 글 머리에 "이번 주 제일 싼 조건" 으로 쓴다 */
-export function lowestByModel(rows: SiseRow[]): SiseRow[] {
-  const best = new Map<string, SiseRow>();
+/** 기종·용량 하나의 최저가와, 그 값에 살 수 있는 조건들 */
+export interface LowestPrice {
+  model: string;
+  storage: string;
+  price: number;
+  /** 통신사·가입유형이 다른데 값이 똑같으면 여러 개다 */
+  conditions: SiseRow[];
+}
+
+/**
+ * 기종별 최저가 — 글 머리에 "이번 주 제일 싼 조건" 으로 쓴다.
+ *
+ * ⚠️ **값이 같은 조건은 전부 남긴다.** 하나만 남기면 시세표에 먼저 적힌 통신사가 이겨서,
+ *    KT 와 LG U+ 가 똑같이 215만원인데 "KT 가 제일 싸다" 고 쓴 글이 나왔다.
+ */
+export function lowestByModel(rows: SiseRow[]): LowestPrice[] {
+  const best = new Map<string, LowestPrice>();
   for (const row of rows) {
     const key = `${row.model}|${row.storage}`;
     const kept = best.get(key);
-    if (!kept || row.price < kept.price) best.set(key, row);
+    if (!kept || row.price < kept.price) {
+      best.set(key, { model: row.model, storage: row.storage, price: row.price, conditions: [row] });
+    } else if (
+      row.price === kept.price &&
+      // 같은 통신사·가입유형이 요금제만 달리 또 나오면 한 번만 센다
+      !kept.conditions.some((c) => c.carrier === row.carrier && c.joinType === row.joinType)
+    ) {
+      kept.conditions.push(row);
+    }
   }
   return [...best.values()].sort((a, b) => a.price - b.price);
 }

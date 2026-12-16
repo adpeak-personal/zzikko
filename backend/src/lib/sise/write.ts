@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { WRITE_MODEL, anthropic, type Usage } from '../anthropic.js';
 import { badRequest } from '../http.js';
-import { lowestByModel, type SiseComparison } from './compare.js';
+import { lowestByModel, type LowestPrice, type SiseComparison } from './compare.js';
 import type { SiseRow, SiseSections } from '../../types.js';
 
 /**
@@ -152,7 +152,11 @@ function buildPrompt(input: WriteInput): string {
   );
 
   for (const row of lowest.slice(0, 16)) {
-    lines.push(`- ${row.model} ${row.storage}: ${money(row.price)} (${row.carrier} ${short(row.joinType)}, ${row.plan} 요금제)`);
+    const conditions = row.conditions.map((c) => `${c.carrier} ${short(c.joinType)}, ${c.plan} 요금제`);
+    lines.push(`- ${row.model} ${row.storage}: ${money(row.price)} (${conditions.join(' / ')})`);
+  }
+  if (lowest.some((row) => row.conditions.length > 1)) {
+    lines.push('', '괄호 안에 조건이 "/" 로 둘 이상 적힌 기종은 **값이 똑같은 것**이다. 하나만 싸다고 쓰지 말고 모두 말해라.');
   }
 
   const payback = lowest.filter((row) => row.price < 0);
@@ -178,7 +182,10 @@ function buildPrompt(input: WriteInput): string {
     );
   }
   if (wins.length) {
-    lines.push(`- 기종별 가장 싼 조건을 통신사로 세면 ${wins.map((w) => `${w.carrier} ${w.count}개`).join(' · ')} 다.`);
+    lines.push(
+      `- 기종 ${lowest.length}개 가운데 그 통신사가 가장 싼 기종은 ${wins.map((w) => `${w.carrier} ${w.count}개`).join(' · ')} 다.` +
+        (wins.reduce((sum, w) => sum + w.count, 0) > lowest.length ? ' 값이 같으면 양쪽에 다 셌다.' : ''),
+    );
   }
   lines.push(
     '- 요금제는 기종마다 다르게 붙어 있다(위 목록 괄호 안). 싼 값에는 그만한 요금제 조건이 따라붙는다.',
@@ -271,10 +278,14 @@ function joinTypeGap(rows: SiseRow[]) {
   return { average: Math.round((total / pairs) * 10) / 10, pairs, mnpCheaper, deviceCheaper };
 }
 
-/** 기종별 가장 싼 조건을 통신사로 센다 — "어디가 공격적인지" 근거 */
-function carrierWins(lowest: SiseRow[]) {
+/** 통신사마다 가장 싼 기종이 몇 개인지 — "어디가 공격적인지" 근거. 값이 같으면 양쪽에 다 센다 */
+function carrierWins(lowest: LowestPrice[]) {
   const count = new Map<string, number>();
-  for (const row of lowest) count.set(row.carrier, (count.get(row.carrier) ?? 0) + 1);
+  for (const row of lowest) {
+    for (const carrier of new Set(row.conditions.map((c) => c.carrier))) {
+      count.set(carrier, (count.get(carrier) ?? 0) + 1);
+    }
+  }
   return [...count.entries()]
     .map(([carrier, n]) => ({ carrier, count: n }))
     .sort((a, b) => b.count - a.count);
