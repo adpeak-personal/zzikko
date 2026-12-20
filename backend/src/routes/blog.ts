@@ -64,9 +64,12 @@ const updateSchema = needsPort(z.object({ ...profileBase, proxyPass: z.string().
 export default async function blogRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAdmin);
 
-  /** 원고에 붙는 출처 링크 — 넣을 때와 고칠 때 같은 규칙을 쓴다 */
+  /**
+   * 원고에 붙는 링크 — 넣을 때와 고칠 때 같은 규칙을 쓴다.
+   * `title` 이 비면 주소를 그대로 적고, 있으면 그 글자에 링크를 건다 (거는 건 작업기가 한다).
+   */
   const draftLinks = z.array(z.object({
-    title: z.string().trim().min(1).max(100),
+    title: z.string().trim().max(100).default(''),
     url: z.string().trim().max(2048).pipe(z.url({ protocol: /^https?$/ })).refine((value) => {
       const url = new URL(value);
       return !url.username && !url.password;

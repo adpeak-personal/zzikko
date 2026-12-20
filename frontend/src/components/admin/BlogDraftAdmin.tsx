@@ -7,7 +7,10 @@ import type { BlogProfile } from '@/lib/types';
 interface Source { id: number; region: string; datedOn: string }
 interface Card { title: string; source: string; columns: string[]; rows: string[][] }
 interface Section { text: string; card: Card }
+/** `title` 이 비면 주소를 그대로 적고, 있으면 그 글자에 링크를 건다 */
 interface SourceLink { title: string; url: string }
+/** 링크 칸을 잘못 채웠을 때 — 사람에게 그대로 보여 줄 말이 들어 있다 */
+class LinkError extends Error {}
 interface Draft {
   title: string;
   intro: string;
@@ -104,12 +107,12 @@ function DraftPreview({ item, onClose, onSaved }: {
     try {
       await apiFetch(`${BASE}/drafts/${item.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(toEdit(title, slots, texts, links)),
+        body: JSON.stringify(toEdit(title, slots, texts, cleanLinks(links))),
       });
       setEditing(false);
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '고치지 못했어요.');
+      setError(err instanceof ApiError || err instanceof LinkError ? err.message : '고치지 못했어요.');
     } finally {
       setSaving(false);
     }
@@ -165,11 +168,17 @@ function DraftPreview({ item, onClose, onSaved }: {
         {editing && <LinkEditor links={links} onChange={setLinks} />}
         {!editing && item.payload.links?.length > 0 && (
           <div className="space-y-1 text-sm">
-            <p className="font-semibold">출처 및 참고 링크</p>
-            {item.payload.links.map((link) => (
-              <p key={link.url}>{link.title}<br /><span className="text-gray-600">{link.url}</span></p>
+            <p>출처 및 참고 링크</p>
+            {item.payload.links.map((link, index) => (
+              <p key={index} className="break-all">
+                <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-700 underline">{link.title || link.url}</a>
+                {link.title && <span className="ml-2 text-xs text-gray-600">{link.url}</span>}
+              </p>
             ))}
           </div>
+        )}
+        {!editing && canEdit && !item.payload.links?.length && (
+          <button type="button" className="text-sm text-zz-600 underline" onClick={() => setEditing(true)}>링크 넣기</button>
         )}
       </div>
       <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
@@ -179,35 +188,51 @@ function DraftPreview({ item, onClose, onSaved }: {
   );
 }
 
-/** 본문 맨 아래에 붙는 출처 링크 */
+/**
+ * 저장하기 전에 다듬는다 — 빈 줄은 버리고, 주소 앞에 `https://` 가 없으면 붙인다.
+ * 글자만 있고 주소가 없으면 멈춘다. 조용히 버리면 링크가 들어간 줄 안다.
+ */
+function cleanLinks(links: SourceLink[]): SourceLink[] {
+  return links
+    .map((link) => ({ title: link.title.trim(), url: link.url.trim() }))
+    .filter((link) => link.title || link.url)
+    .map((link) => {
+      if (!link.url) throw new LinkError(`“${link.title}” 에 걸 링크 주소를 넣어주세요.`);
+      return { ...link, url: /^[a-z][a-z\d+.-]*:/i.test(link.url) ? link.url : `https://${link.url}` };
+    });
+}
+
+/** 본문 맨 아래에 붙는 링크. 텍스트를 비우면 주소가 그대로, 채우면 그 글자에 링크가 걸린다 */
 function LinkEditor({ links, onChange }: { links: SourceLink[]; onChange: (links: SourceLink[]) => void }) {
+  // 입력칸이 늘 하나는 보여야 한다 — 버튼 뒤에 숨기면 링크를 넣을 수 있는지 모른다
+  const rows = links.length ? links : [{ title: '', url: '' }];
   const set = (index: number, patch: Partial<SourceLink>) =>
-    onChange(links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
+    onChange(rows.map((link, i) => (i === index ? { ...link, ...patch } : link)));
   return (
     <div className="space-y-3 rounded-lg border border-gray-200 p-3">
-      <h3 className="text-sm font-semibold">출처 링크 (선택)</h3>
-      {links.length === 0 && <p className="text-sm text-gray-600">출처 링크 없음</p>}
-      {links.map((item, index) => (
-        <div key={index} className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-          <label className="text-sm">제목
-            <input className={field} maxLength={100} value={item.title}
-              onChange={(e) => set(index, { title: e.target.value })} />
-          </label>
+      <div>
+        <h3 className="text-sm font-semibold">블로그에 넣을 링크 (선택)</h3>
+        <p className="mt-1 text-xs text-gray-600">
+          링크만 넣으면 주소가 그대로 써지고, 텍스트도 넣으면 그 글자에 링크가 걸려요. 글 맨 아래에 들어가요.
+        </p>
+      </div>
+      {rows.map((item, index) => (
+        <div key={index} className="grid items-end gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto]">
           <label className="text-sm">링크
             <input type="url" className={field} maxLength={2048} value={item.url} placeholder="https://"
               onChange={(e) => set(index, { url: e.target.value })} />
           </label>
+          <label className="text-sm">텍스트 (선택)
+            <input className={field} maxLength={100} value={item.title} placeholder="비우면 주소가 그대로 써져요"
+              onChange={(e) => set(index, { title: e.target.value })} />
+          </label>
           <button type="button" className="px-2 py-2 text-sm text-gray-600 underline"
-            onClick={() => onChange(links.filter((_, i) => i !== index))}>삭제</button>
+            aria-label={`링크 ${index + 1} 지우기`}
+            onClick={() => onChange(rows.filter((_, i) => i !== index))}>지우기</button>
         </div>
       ))}
-      <div className="flex flex-wrap gap-3 text-sm text-zz-600">
-        <button type="button" className="underline disabled:opacity-50"
-          disabled={links.length >= 10 || links.some((link) => link.url === 'https://zzikko.co.kr/sise')}
-          onClick={() => onChange([...links, { title: '찍고 휴대폰 시세', url: 'https://zzikko.co.kr/sise' }])}>찍고 링크 추가</button>
-        <button type="button" className="underline disabled:opacity-50" disabled={links.length >= 10}
-          onClick={() => onChange([...links, { title: '', url: '' }])}>직접 추가</button>
-      </div>
+      <button type="button" className="text-sm text-zz-600 underline disabled:opacity-50" disabled={rows.length >= 10}
+        onClick={() => onChange([...rows, { title: '', url: '' }])}>링크 추가</button>
     </div>
   );
 }
@@ -236,6 +261,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
   const [history, setHistory] = useState(queue);
   const [sheetId, setSheetId] = useState('');
   const [profileId, setProfileId] = useState('');
+  const [links, setLinks] = useState<SourceLink[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<QueuedDraft | null>(null);
@@ -247,7 +273,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
     try {
       await action();
     } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : '원고 요청을 처리하지 못했어요.');
+      setMessage(error instanceof ApiError || error instanceof LinkError ? error.message : '원고 요청을 처리하지 못했어요.');
     } finally {
       setBusy(false);
     }
@@ -285,6 +311,8 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
    *    다시 누를 때 저장부터 한다.
    */
   async function createDraft() {
+    // 링크를 잘못 적었으면 초안(유료)을 만들기 전에 멈춘다
+    const sourceLinks = cleanLinks(links);
     const current = draft
       ?? await apiFetch<Draft>(`${BASE}/draft-sources/${sheetId}?profileId=${profileId}`);
     setDraft(current);
@@ -295,10 +323,12 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
         title: current.title, intro: current.intro, middle: current.middle || undefined, outro: current.outro,
         morePriceTexts: current.morePrices.map((item) => item.text),
         detailTexts: current.details.map((item) => item.text),
-        links: current.links,
+        links: sourceLinks,
       }),
     });
     setDraft(null);
+    // 비워 둔다 — 남아 있으면 다음 블로그 원고에 모르고 같은 링크가 들어간다
+    setLinks([]);
     setMessage(current.written
       ? '승인 대기로 저장했어요. 읽어보고 상태를 작성 대기로 바꾸면 작업기가 작성해요.'
       : '승인 대기로 저장했어요. AI 를 부르지 못해 틀 문장으로 만들었으니, 고치지 않고 여러 블로그에 올리지 마세요.');
@@ -326,6 +356,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
             ))}
           </select>
         </label>
+        <div className="sm:col-span-2"><LinkEditor links={links} onChange={setLinks} /></div>
         <button type="button" className={button} disabled={!sheetId || !profileId || busy} onClick={() => void request(createDraft)}>
           {busy ? '처리 중…' : draft ? '만든 초안 다시 저장' : '초안 만들기'}
         </button>
