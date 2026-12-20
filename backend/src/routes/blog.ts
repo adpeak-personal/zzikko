@@ -125,6 +125,12 @@ export default async function blogRoutes(app: FastifyInstance) {
     const { page } = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), request.query);
     return drafts.listDrafts(page);
   });
+  app.get('/admin/blog/drafts/:id', async (request) => {
+    const { id } = parse(idParam, request.params);
+    const draft = await drafts.getDraft(id);
+    if (!draft) throw new HttpError(404, '없는 원고입니다.');
+    return draft;
+  });
   app.delete('/admin/blog/drafts/:id', async (request) => {
     const { id } = parse(idParam, request.params);
     if (!(await drafts.deleteDraft(id))) throw new HttpError(409, '입력 중인 원고는 삭제할 수 없습니다.');

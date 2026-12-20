@@ -254,6 +254,27 @@ export async function listDrafts(requestedPage: number) {
   return { items, total, size, page };
 }
 
+/**
+ * 대기열에 든 원고 하나를 **본문째** 돌려준다.
+ *
+ * 목록(`listDrafts`)은 제목만 준다. 넣고 나면 무엇이 들어갔는지 볼 길이 없어서,
+ * 블로그에 올라간 뒤에야 문장이 이상한 걸 알게 됐다. 보기 전용이라 payload 를 그대로 준다.
+ *
+ * ⚠️ 작업기가 읽는 `claim` 과 **같은 자료**다. 여기서 모양을 바꾸면 화면에서 본 것과
+ *    올라가는 글이 달라진다 — 꺼내 주기만 하고 손대지 말 것.
+ */
+export async function getDraft(id: number) {
+  const row = await queryOne<{ id: number; profile: string | null; skin: number | null; title: string; status: string; createdAt: string; payload: unknown }>(
+    `SELECT d.id, p.name AS profile, p.skin, d.title, d.status, d.created_at AS createdAt, d.payload
+       FROM blog_drafts d LEFT JOIN blog_profiles p ON p.id = d.profile_id
+      WHERE d.id = ?`,
+    [id],
+  );
+  if (!row) return null;
+  const payload = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
+  return { ...row, payload };
+}
+
 export async function deleteDraft(id: number) {
   const result = await execute("DELETE FROM blog_drafts WHERE id = ? AND status <> 'writing'", [id]);
   return result.affectedRows > 0 || !(await queryOne('SELECT id FROM blog_drafts WHERE id = ?', [id]));

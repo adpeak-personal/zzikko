@@ -24,12 +24,72 @@ interface Draft {
   written: boolean;
 }
 interface QueueItem { id: number; profile: string | null; title: string; status: keyof typeof STATUS; createdAt: string }
+interface QueuedDraft extends QueueItem { skin: number | null; payload: Draft }
 interface QueuePage { items: QueueItem[]; total: number; size: number; page: number }
 
 const BASE = '/admin/blog';
 const STATUS = { queued: '작성 대기', writing: '입력 중', entered: '편집기 입력 완료' };
 const field = 'block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const button = 'rounded-lg bg-zz-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
+
+/**
+ * 네이버에 **올라가는 차례** 그대로 늘어놓는다.
+ *
+ * ⚠️ 작업기(`py/blog_writer/run_login.py` 의 `_write_queued_draft`)와 **같은 순서**여야 한다.
+ *    여기만 고치면 화면에서 본 것과 올라가는 글이 달라진다 — 한쪽을 바꾸면 양쪽을 같이 본다.
+ */
+function layout(draft: Draft): Section[] {
+  const sections: Section[] = [{ text: draft.intro, card: draft.card }];
+  sections.push(...(draft.morePrices ?? []));
+  if (draft.comparison) sections.push({ text: draft.middle ?? '', card: draft.comparison });
+  else if (draft.middle) sections.push({ text: draft.middle } as Section);
+  sections.push(...(draft.details ?? []));
+  sections.push({ text: draft.outro } as Section);
+  return sections;
+}
+
+/** 대기열에 든 원고를 올라갈 모양으로 보여 준다. 표는 작업기가 **그림으로** 바꿔 넣는다. */
+function DraftPreview({ item, onClose }: { item: QueuedDraft; onClose: () => void }) {
+  const sections = layout(item.payload);
+  return (
+    <div className="mt-3 rounded-lg border-2 border-zz-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs text-gray-600">
+            원고 #{item.id} · {item.profile ?? '삭제된 프로필'}
+            {item.skin ? ` · 양식 ${item.skin}` : ''} · {STATUS[item.status]}
+          </p>
+          <h4 className="mt-1 text-lg font-bold">{item.payload.title}</h4>
+        </div>
+        <button type="button" className="shrink-0 text-sm text-gray-600 underline" onClick={onClose}>닫기</button>
+      </div>
+      <p className="mt-2 text-xs text-gray-600">
+        아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
+      </p>
+      <div className="mt-4 space-y-4">
+        {sections.map((section, index) => (
+          <div key={index} className="space-y-3">
+            {(section.text ?? '').split('\n').filter((line) => line.trim()).map((line, lineIndex) => (
+              <p key={lineIndex} className="text-sm leading-relaxed">{line}</p>
+            ))}
+            {section.card && <CardPreview card={section.card} />}
+          </div>
+        ))}
+        {item.payload.links?.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <p className="font-semibold">출처 및 참고 링크</p>
+            {item.payload.links.map((link) => (
+              <p key={link.url}>{link.title}<br /><span className="text-gray-600">{link.url}</span></p>
+            ))}
+          </div>
+        )}
+      </div>
+      <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
+        여기까지 적고 <strong>발행은 누르지 않습니다</strong> — 네이버에서 사람이 보고 누릅니다.
+      </p>
+    </div>
+  );
+}
 
 function CardPreview({ card }: { card: Card }) {
   return (
@@ -57,6 +117,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
   const [profileId, setProfileId] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<QueuedDraft | null>(null);
   const [message, setMessage] = useState('');
 
   async function request(action: () => Promise<void>) {
@@ -69,6 +130,10 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openPreview(item: QueueItem) {
+    setPreview(await apiFetch<QueuedDraft>(`${BASE}/drafts/${item.id}`));
   }
 
   async function loadPage(page: number) {
@@ -217,7 +282,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="bg-gray-50 text-gray-700">
               <tr>
-                {['제목', '프로필', '상태', '작성일', '삭제'].map((heading) => (
+                {['제목', '프로필', '상태', '작성일', '보기', '삭제'].map((heading) => (
                   <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{heading}</th>
                 ))}
               </tr>
@@ -230,6 +295,12 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
                   <td className="whitespace-nowrap px-3 py-2">{STATUS[item.status]}</td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{item.createdAt.slice(0, 10)}</td>
                   <td className="px-3 py-2">
+                    <button type="button" disabled={busy}
+                      className="whitespace-nowrap rounded-md border border-gray-300 px-2 py-1 hover:bg-gray-50 disabled:opacity-40"
+                      aria-label={`${item.title} 미리보기`}
+                      onClick={() => void request(() => openPreview(item))}>보기</button>
+                  </td>
+                  <td className="px-3 py-2">
                     <button type="button" disabled={busy || item.status === 'writing'}
                       className="whitespace-nowrap rounded-md border border-red-200 px-2 py-1 text-red-700 hover:bg-red-50 disabled:opacity-40"
                       aria-label={`${item.title} 삭제`}
@@ -241,11 +312,12 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
                 </tr>
               ))}
               {history.items.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-600">등록된 원고가 없어요.</td></tr>
+                <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-600">등록된 원고가 없어요.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        {preview && <DraftPreview item={preview} onClose={() => setPreview(null)} />}
         {lastPage > 1 && (
           <nav aria-label="원고 페이지" className="mt-3 flex items-center justify-center gap-3 text-sm">
             <button type="button" className="rounded-md border px-3 py-1.5 disabled:opacity-40"
