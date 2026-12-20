@@ -478,6 +478,23 @@ const steps = [
       }
     },
   },
+  {
+    name: 'rank_jobs — 네이버 순위 검사 대기열과 결과',
+    check: (c) => hasTable(c, 'rank_jobs'),
+    sql: [
+      `CREATE TABLE IF NOT EXISTS rank_jobs (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  url VARCHAR(2048) NOT NULL,
+  keyword VARCHAR(160) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  lease_until DATETIME NULL,
+  claim_token CHAR(36) NULL,
+  finished_at DATETIME NULL,
+  report JSON NULL,
+  INDEX rank_queue (finished_at, lease_until, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

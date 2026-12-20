@@ -444,3 +444,12 @@ export interface BlogProfileAccount {
   usable: boolean;
   lastLoginCheckAt: string | null;
 }
+
+export interface RankReport {
+  error: string;
+  rows: {device:'PC'|'모바일'; mode:'통합검색'|'더보기'; rank:string; count:number; link:string}[];
+}
+export interface RankJob {
+  id:number; url:string; keyword:string; createdAt:string; finishedAt:string|null;
+  status:'waiting'|'running'|'done'; report:RankReport|null;
+}

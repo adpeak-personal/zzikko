@@ -580,3 +580,15 @@ CREATE TABLE blog_profiles (
   PRIMARY KEY (id),
   UNIQUE KEY uq_blog_profiles_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS rank_jobs (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  url VARCHAR(2048) NOT NULL,
+  keyword VARCHAR(160) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  lease_until DATETIME NULL,
+  claim_token CHAR(36) NULL,
+  finished_at DATETIME NULL,
+  report JSON NULL,
+  INDEX rank_queue (finished_at, lease_until, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

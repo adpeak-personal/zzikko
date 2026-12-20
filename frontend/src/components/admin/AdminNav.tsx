@@ -52,6 +52,7 @@ const SECTIONS = [
     title: '작업',
     items: [
       { href: '/admin/nwork', label: '네이버 계정', icon: KeyRound },
+      { href: '/admin/rank', label: '네이버 순위', icon: BarChart3 },
       { href: '/admin/blog', label: '블로그 프로필', icon: NotebookPen },
     ],
   },
