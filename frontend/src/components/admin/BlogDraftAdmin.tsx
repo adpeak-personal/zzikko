@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { BlogProfile } from '@/lib/types';
 
@@ -76,15 +77,15 @@ function toEdit(title: string, slots: Slot[], texts: Record<string, string>, lin
 }
 
 /**
- * 대기열에 든 원고를 올라갈 모양으로 보여 주고, **문단과 출처 링크를 고칠 수 있게** 한다.
+ * 대기열에 든 원고를 **모달로** 올라갈 모양 그대로 보여 주고, **문단과 출처 링크를 고칠 수 있게** 한다.
  *
  * ⚠️ **표는 못 고친다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고 칸은 코드가
  *    계산한 것이다. 여기서 손대게 하면 확인을 거치지 않은 숫자가 블로그로 나간다.
  * ⚠️ **'승인 대기'·'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 이미 자료를 들고 갔고,
  *    '편집기 입력 완료' 는 네이버에 들어가 있어서 여기서 고칠 것이 아니다.
  */
-function DraftPreview({ item, onClose, onSaved }: {
-  item: QueuedDraft; onClose: () => void; onSaved: () => void;
+function DraftPreview({ item, notice, onClose, onSaved }: {
+  item: QueuedDraft; notice: string; onClose: () => void; onSaved: () => void;
 }) {
   const slots = layout(item.payload);
   const [editing, setEditing] = useState(false);
@@ -97,9 +98,28 @@ function DraftPreview({ item, onClose, onSaved }: {
   const textOf = (slot: Slot) => texts[slot.key] ?? slot.text;
   const bodyLength = slots.reduce((total, slot) => total + [...textOf(slot).trim()].length, 0);
 
-  // 목록 아래에 펼쳐져서, 화면 밖이면 눌러도 아무 일 없는 것처럼 보인다
+  const changed = editing && (title !== item.payload.title
+    || slots.some((slot) => textOf(slot) !== slot.text)
+    || JSON.stringify(links) !== JSON.stringify(item.payload.links ?? []));
+
+  // 바깥을 잘못 누르거나 Esc 를 눌러 고치던 글을 날리지 않게 한 번 묻는다
+  const close = () => {
+    if (saving || (changed && !confirm('고친 내용을 저장하지 않고 닫을까요?'))) return;
+    onClose();
+  };
+
+  // 열려 있는 동안 뒤 화면이 스크롤되지 않게 한다
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.scrollIntoView({ block: 'start' }); }, []);
+  useEffect(() => {
+    box.current?.focus();
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
   const save = async () => {
     setError('');
@@ -119,71 +139,81 @@ function DraftPreview({ item, onClose, onSaved }: {
   };
 
   return (
-    <div ref={box} className="mt-3 scroll-mt-20 rounded-lg border-2 border-zz-200 bg-white p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs text-gray-600">
-            원고 #{item.id} · {item.profile ?? '삭제된 프로필'}
-            {item.skin ? ` · 양식 ${item.skin}` : ''} · {STATUS[item.status]}
-          </p>
-          {editing
-            ? <input className={`${field} mt-1 font-bold`} value={title} onChange={(e) => setTitle(e.target.value)} />
-            : <h4 className="mt-1 text-lg font-bold">{item.payload.title}</h4>}
-        </div>
-        <div className="flex shrink-0 items-center gap-3 text-sm">
-          {canEdit && !editing && (
-            <button type="button" className="text-zz-600 underline" onClick={() => setEditing(true)}>고치기</button>
-          )}
-          {editing && (
-            <>
-              <button type="button" className={button} disabled={saving} onClick={() => void save()}>
-                {saving ? '저장 중…' : '저장'}
-              </button>
-              <button type="button" className="text-gray-600 underline" disabled={saving}
-                onClick={() => { setEditing(false); setTexts({}); setLinks(item.payload.links ?? []); setTitle(item.payload.title); setError(''); }}>되돌리기</button>
-            </>
-          )}
-          <button type="button" className="text-gray-600 underline" onClick={onClose}>닫기</button>
-        </div>
-      </div>
-      <p className="mt-2 text-xs text-gray-600">
-        아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
-        {canEdit ? ' 표의 숫자는 시세표에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
-      </p>
-      {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-      <div className="mt-4 space-y-4">
-        {slots.map((slot) => (
-          <div key={slot.key} className="space-y-3">
-            {editing ? (
-              <textarea className={field} rows={4} value={textOf(slot)}
-                onChange={(e) => setTexts({ ...texts, [slot.key]: e.target.value })} />
-            ) : (
-              textOf(slot).split('\n').filter((line) => line.trim()).map((line, index) => (
-                <p key={index} className="text-sm leading-relaxed">{line}</p>
-              ))
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="원고 보기">
+      <button type="button" tabIndex={-1} className="absolute inset-0 bg-black/40" onClick={close} aria-label="닫기" />
+
+      <div ref={box} tabIndex={-1} className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl outline-none">
+        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-gray-600">
+              원고 #{item.id} · {item.profile ?? '삭제된 프로필'}
+              {item.skin ? ` · 양식 ${item.skin}` : ''} · {STATUS[item.status]}
+            </p>
+            {editing
+              ? <input className={`${field} mt-1 font-bold`} value={title} onChange={(e) => setTitle(e.target.value)} />
+              : <h4 className="mt-1 text-lg font-bold">{item.payload.title}</h4>}
+          </div>
+          <div className="flex shrink-0 items-center gap-3 text-sm">
+            {canEdit && !editing && (
+              <button type="button" className="text-zz-600 underline" onClick={() => setEditing(true)}>고치기</button>
             )}
-            {slot.card && <CardPreview card={slot.card} />}
+            {editing && (
+              <>
+                <button type="button" className={button} disabled={saving} onClick={() => void save()}>
+                  {saving ? '저장 중…' : '저장'}
+                </button>
+                <button type="button" className="text-gray-600 underline" disabled={saving}
+                  onClick={() => { setEditing(false); setTexts({}); setLinks(item.payload.links ?? []); setTitle(item.payload.title); setError(''); }}>되돌리기</button>
+              </>
+            )}
+            <button type="button" className="rounded-full p-2 text-gray-600 hover:bg-gray-100" onClick={close} aria-label="닫기">
+              <X size={20} />
+            </button>
           </div>
-        ))}
-        {editing && <LinkEditor links={links} onChange={setLinks} />}
-        {!editing && item.payload.links?.length > 0 && (
-          <div className="space-y-1 text-sm">
-            <p>출처 및 참고 링크</p>
-            {item.payload.links.map((link, index) => (
-              <p key={index} className="break-all">
-                <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-700 underline">{link.title || link.url}</a>
-                {link.title && <span className="ml-2 text-xs text-gray-600">{link.url}</span>}
-              </p>
+        </div>
+        {/* 고치다 난 오류는 아래로 내려가 있어도 보여야 해서 스크롤 밖에 둔다 */}
+        {error && <p role="alert" className="mx-5 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {notice && <p role="status" className="mb-3 rounded-lg bg-zz-50 px-3 py-2 text-sm">{notice}</p>}
+          <p className="text-xs text-gray-600">
+            아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
+            {canEdit ? ' 표의 숫자는 시세표에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
+          </p>
+          <div className="mt-4 space-y-4">
+            {slots.map((slot) => (
+              <div key={slot.key} className="space-y-3">
+                {editing ? (
+                  <textarea className={field} rows={4} value={textOf(slot)}
+                    onChange={(e) => setTexts({ ...texts, [slot.key]: e.target.value })} />
+                ) : (
+                  textOf(slot).split('\n').filter((line) => line.trim()).map((line, index) => (
+                    <p key={index} className="text-sm leading-relaxed">{line}</p>
+                  ))
+                )}
+                {slot.card && <CardPreview card={slot.card} />}
+              </div>
             ))}
+            {editing && <LinkEditor links={links} onChange={setLinks} />}
+            {!editing && item.payload.links?.length > 0 && (
+              <div className="space-y-1 text-sm">
+                <p>출처 및 참고 링크</p>
+                {item.payload.links.map((link, index) => (
+                  <p key={index} className="break-all">
+                    <a href={link.url} target="_blank" rel="noreferrer" className="text-blue-700 underline">{link.title || link.url}</a>
+                    {link.title && <span className="ml-2 text-xs text-gray-600">{link.url}</span>}
+                  </p>
+                ))}
+              </div>
+            )}
+            {!editing && canEdit && !item.payload.links?.length && (
+              <button type="button" className="text-sm text-zz-600 underline" onClick={() => setEditing(true)}>링크 넣기</button>
+            )}
           </div>
-        )}
-        {!editing && canEdit && !item.payload.links?.length && (
-          <button type="button" className="text-sm text-zz-600 underline" onClick={() => setEditing(true)}>링크 넣기</button>
-        )}
+          <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
+            본문 {bodyLength.toLocaleString()}자 · 이미지 {slots.filter((slot) => slot.card).length}장. <strong>작성 대기</strong>로 바꾸면 작업기가 적고 발행까지 누릅니다.
+          </p>
+        </div>
       </div>
-      <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
-        본문 {bodyLength.toLocaleString()}자 · 이미지 {slots.filter((slot) => slot.card).length}장. 여기까지 적고 <strong>발행은 누르지 않습니다</strong> — 네이버에서 사람이 보고 누릅니다.
-      </p>
     </div>
   );
 }
@@ -305,7 +335,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
   }
 
   /**
-   * 초안을 만들어 **바로 '승인 대기' 로 저장하고** 펼쳐 보여 준다. 고치는 건 거기서 한다.
+   * 초안을 만들어 **바로 '승인 대기' 로 저장하고** 모달로 보여 준다. 고치는 건 거기서 한다.
    *
    * ⚠️ 초안은 만들 때마다 돈이 든다. 저장만 실패했으면 만든 글을 들고 있다가(`draft`)
    *    다시 누를 때 저장부터 한다.
@@ -361,7 +391,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           {busy ? '처리 중…' : draft ? '만든 초안 다시 저장' : '초안 만들기'}
         </button>
       </fieldset>
-      {message && <p role="status" className="text-sm">{message}</p>}
+      {message && !preview && <p role="status" className="text-sm">{message}</p>}
       <div>
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">원고 현황 <span className="text-sm font-normal text-gray-600">{history.total.toLocaleString()}건</span></h3>
@@ -430,6 +460,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           <DraftPreview
             key={preview.id}
             item={preview}
+            notice={message}
             onClose={() => setPreview(null)}
             onSaved={() => void request(async () => {
               // 제목이 바뀌었을 수 있어 목록도 같이 새로 받는다
