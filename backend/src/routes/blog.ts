@@ -64,6 +64,15 @@ const updateSchema = needsPort(z.object({ ...profileBase, proxyPass: z.string().
 export default async function blogRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAdmin);
 
+  /** 원고에 붙는 출처 링크 — 넣을 때와 고칠 때 같은 규칙을 쓴다 */
+  const draftLinks = z.array(z.object({
+    title: z.string().trim().min(1).max(100),
+    url: z.string().trim().max(2048).pipe(z.url({ protocol: /^https?$/ })).refine((value) => {
+      const url = new URL(value);
+      return !url.username && !url.password;
+    }, '아이디나 비밀번호가 포함된 링크는 사용할 수 없습니다.'),
+  })).max(10);
+
   /**
    * 표를 다시 그린다 — 대기열에 넣을 때 쓴다. 문단은 사람이 고친 걸 쓰므로 모델을 안 부른다.
    *
@@ -145,6 +154,7 @@ export default async function blogRoutes(app: FastifyInstance) {
       outro: paragraph,
       morePriceTexts: z.array(paragraph).max(3).optional(),
       detailTexts: z.tuple([paragraph, paragraph]).optional(),
+      links: draftLinks.optional(),
     }), request.body);
     if (!(await drafts.updateDraft(id, edit))) {
       throw new HttpError(409, '승인 대기나 작성 대기 중인 원고만 고칠 수 있습니다.');
@@ -176,13 +186,7 @@ export default async function blogRoutes(app: FastifyInstance) {
       outro: z.string().trim().min(1).max(6000),
       morePriceTexts: z.array(paragraph).max(3).optional(),
       detailTexts: z.tuple([paragraph, paragraph]).optional(),
-      links: z.array(z.object({
-        title: z.string().trim().min(1).max(100),
-        url: z.string().trim().max(2048).pipe(z.url({ protocol: /^https?$/ })).refine((value) => {
-          const url = new URL(value);
-          return !url.username && !url.password;
-        }, '아이디나 비밀번호가 포함된 링크는 사용할 수 없습니다.'),
-      })).max(10).default([]),
+      links: draftLinks.default([]),
     }), request.body);
     const profile = await profiles.findProfile(profileId);
     if (!profile) throw notFound('블로그 프로필');

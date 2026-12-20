@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { BlogProfile } from '@/lib/types';
 
@@ -56,7 +56,7 @@ function layout(draft: Draft): Slot[] {
 }
 
 /** 고친 문단을 payload 모양으로 되돌린다 (`PATCH /admin/blog/drafts/:id` 가 받는 모양) */
-function toEdit(title: string, slots: Slot[], texts: Record<string, string>) {
+function toEdit(title: string, slots: Slot[], texts: Record<string, string>, links: SourceLink[]) {
   const at = (key: string) => texts[key] ?? slots.find((slot) => slot.key === key)?.text ?? '';
   const pick = (prefix: string) => slots.filter((slot) => slot.key.startsWith(prefix)).map((slot) => at(slot.key));
   const middle = slots.some((slot) => slot.key === 'middle') ? at('middle') : undefined;
@@ -65,6 +65,7 @@ function toEdit(title: string, slots: Slot[], texts: Record<string, string>) {
     title,
     intro: at('intro'),
     outro: at('outro'),
+    links,
     ...(middle ? { middle } : {}),
     ...(pick('more-').length ? { morePriceTexts: pick('more-') } : {}),
     ...(details.length === 2 ? { detailTexts: details as [string, string] } : {}),
@@ -72,7 +73,7 @@ function toEdit(title: string, slots: Slot[], texts: Record<string, string>) {
 }
 
 /**
- * 대기열에 든 원고를 올라갈 모양으로 보여 주고, **문단을 고칠 수 있게** 한다.
+ * 대기열에 든 원고를 올라갈 모양으로 보여 주고, **문단과 출처 링크를 고칠 수 있게** 한다.
  *
  * ⚠️ **표는 못 고친다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고 칸은 코드가
  *    계산한 것이다. 여기서 손대게 하면 확인을 거치지 않은 숫자가 블로그로 나간다.
@@ -86,10 +87,16 @@ function DraftPreview({ item, onClose, onSaved }: {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(item.payload.title);
   const [texts, setTexts] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<SourceLink[]>(item.payload.links ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const canEdit = item.status === 'pending' || item.status === 'queued';
   const textOf = (slot: Slot) => texts[slot.key] ?? slot.text;
+  const bodyLength = slots.reduce((total, slot) => total + [...textOf(slot).trim()].length, 0);
+
+  // 목록 아래에 펼쳐져서, 화면 밖이면 눌러도 아무 일 없는 것처럼 보인다
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'start' }); }, []);
 
   const save = async () => {
     setError('');
@@ -97,7 +104,7 @@ function DraftPreview({ item, onClose, onSaved }: {
     try {
       await apiFetch(`${BASE}/drafts/${item.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(toEdit(title, slots, texts)),
+        body: JSON.stringify(toEdit(title, slots, texts, links)),
       });
       setEditing(false);
       onSaved();
@@ -109,7 +116,7 @@ function DraftPreview({ item, onClose, onSaved }: {
   };
 
   return (
-    <div className="mt-3 rounded-lg border-2 border-zz-200 bg-white p-4">
+    <div ref={box} className="mt-3 scroll-mt-20 rounded-lg border-2 border-zz-200 bg-white p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs text-gray-600">
@@ -130,7 +137,7 @@ function DraftPreview({ item, onClose, onSaved }: {
                 {saving ? '저장 중…' : '저장'}
               </button>
               <button type="button" className="text-gray-600 underline" disabled={saving}
-                onClick={() => { setEditing(false); setTexts({}); setTitle(item.payload.title); setError(''); }}>되돌리기</button>
+                onClick={() => { setEditing(false); setTexts({}); setLinks(item.payload.links ?? []); setTitle(item.payload.title); setError(''); }}>되돌리기</button>
             </>
           )}
           <button type="button" className="text-gray-600 underline" onClick={onClose}>닫기</button>
@@ -155,7 +162,8 @@ function DraftPreview({ item, onClose, onSaved }: {
             {slot.card && <CardPreview card={slot.card} />}
           </div>
         ))}
-        {item.payload.links?.length > 0 && (
+        {editing && <LinkEditor links={links} onChange={setLinks} />}
+        {!editing && item.payload.links?.length > 0 && (
           <div className="space-y-1 text-sm">
             <p className="font-semibold">출처 및 참고 링크</p>
             {item.payload.links.map((link) => (
@@ -165,8 +173,41 @@ function DraftPreview({ item, onClose, onSaved }: {
         )}
       </div>
       <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
-        여기까지 적고 <strong>발행은 누르지 않습니다</strong> — 네이버에서 사람이 보고 누릅니다.
+        본문 {bodyLength.toLocaleString()}자 · 이미지 {slots.filter((slot) => slot.card).length}장. 여기까지 적고 <strong>발행은 누르지 않습니다</strong> — 네이버에서 사람이 보고 누릅니다.
       </p>
+    </div>
+  );
+}
+
+/** 본문 맨 아래에 붙는 출처 링크 */
+function LinkEditor({ links, onChange }: { links: SourceLink[]; onChange: (links: SourceLink[]) => void }) {
+  const set = (index: number, patch: Partial<SourceLink>) =>
+    onChange(links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
+  return (
+    <div className="space-y-3 rounded-lg border border-gray-200 p-3">
+      <h3 className="text-sm font-semibold">출처 링크 (선택)</h3>
+      {links.length === 0 && <p className="text-sm text-gray-600">출처 링크 없음</p>}
+      {links.map((item, index) => (
+        <div key={index} className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+          <label className="text-sm">제목
+            <input className={field} maxLength={100} value={item.title}
+              onChange={(e) => set(index, { title: e.target.value })} />
+          </label>
+          <label className="text-sm">링크
+            <input type="url" className={field} maxLength={2048} value={item.url} placeholder="https://"
+              onChange={(e) => set(index, { url: e.target.value })} />
+          </label>
+          <button type="button" className="px-2 py-2 text-sm text-gray-600 underline"
+            onClick={() => onChange(links.filter((_, i) => i !== index))}>삭제</button>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-3 text-sm text-zz-600">
+        <button type="button" className="underline disabled:opacity-50"
+          disabled={links.length >= 10 || links.some((link) => link.url === 'https://zzikko.co.kr/sise')}
+          onClick={() => onChange([...links, { title: '찍고 휴대폰 시세', url: 'https://zzikko.co.kr/sise' }])}>찍고 링크 추가</button>
+        <button type="button" className="underline disabled:opacity-50" disabled={links.length >= 10}
+          onClick={() => onChange([...links, { title: '', url: '' }])}>직접 추가</button>
+      </div>
     </div>
   );
 }
@@ -237,41 +278,34 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
     }
   }
 
-  async function enqueue(current: Draft) {
-    await apiFetch(`${BASE}/drafts`, {
+  /**
+   * 초안을 만들어 **바로 '승인 대기' 로 저장하고** 펼쳐 보여 준다. 고치는 건 거기서 한다.
+   *
+   * ⚠️ 초안은 만들 때마다 돈이 든다. 저장만 실패했으면 만든 글을 들고 있다가(`draft`)
+   *    다시 누를 때 저장부터 한다.
+   */
+  async function createDraft() {
+    const current = draft
+      ?? await apiFetch<Draft>(`${BASE}/draft-sources/${sheetId}?profileId=${profileId}`);
+    setDraft(current);
+    const { id } = await apiFetch<{ id: number }>(`${BASE}/drafts`, {
       method: 'POST',
       body: JSON.stringify({
         profileId: Number(profileId), sheetId: Number(sheetId),
-        title: current.title, intro: current.intro, middle: current.middle, outro: current.outro,
+        title: current.title, intro: current.intro, middle: current.middle || undefined, outro: current.outro,
         morePriceTexts: current.morePrices.map((item) => item.text),
         detailTexts: current.details.map((item) => item.text),
         links: current.links,
       }),
     });
     setDraft(null);
-    setMessage('승인 대기로 저장했어요. 아래 목록에서 승인하면 작업기가 작성해요.');
+    setMessage(current.written
+      ? '승인 대기로 저장했어요. 읽어보고 상태를 작성 대기로 바꾸면 작업기가 작성해요.'
+      : '승인 대기로 저장했어요. AI 를 부르지 못해 틀 문장으로 만들었으니, 고치지 않고 여러 블로그에 올리지 마세요.');
     await loadPage(1);
+    setPreview(await apiFetch<QueuedDraft>(`${BASE}/drafts/${id}`));
   }
 
-  function extraSections(current: Draft, key: 'morePrices' | 'details') {
-    return current[key].map((item, index) => (
-      <div className="space-y-3" key={item.card.title}>
-        <label className="block text-sm">{item.card.title} 설명
-          <textarea className={field} required maxLength={2000} rows={4} value={item.text}
-            onChange={(e) => {
-              const text = e.target.value;
-              setDraft({ ...current, [key]: current[key].map((section, i) => i === index ? { ...section, text } : section) });
-            }} />
-        </label>
-        <CardPreview card={item.card} />
-      </div>
-    ));
-  }
-
-  const bodyLength = draft
-    ? [draft.intro, draft.middle, draft.outro, ...draft.morePrices.map((item) => item.text), ...draft.details.map((item) => item.text)]
-        .reduce((total, paragraph) => total + [...paragraph.trim()].length, 0)
-    : 0;
   const lastPage = Math.max(1, Math.ceil(history.total / history.size));
 
   return (
@@ -292,76 +326,10 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
             ))}
           </select>
         </label>
-        <button type="button" className={button} disabled={!sheetId || !profileId || busy} onClick={() => void request(async () => {
-          setDraft(await apiFetch<Draft>(`${BASE}/draft-sources/${sheetId}?profileId=${profileId}`));
-        })}>초안 만들기</button>
+        <button type="button" className={button} disabled={!sheetId || !profileId || busy} onClick={() => void request(createDraft)}>
+          {busy ? '처리 중…' : draft ? '만든 초안 다시 저장' : '초안 만들기'}
+        </button>
       </fieldset>
-      {draft && (
-        <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
-          {draft.written
-            ? `양식 ${draft.skin} 에 맞춰 이 블로그용으로 쓴 문장입니다. 블로그마다 말투와 금액 표기가 다릅니다 — 그대로 올리기 전에 한 번 읽어주세요.`
-            : '틀 문장입니다. ANTHROPIC_API_KEY 가 없어 모델을 부르지 못했습니다 — 이대로 여러 블로그에 넣으면 글이 전부 같아집니다.'}
-        </p>
-      )}
-      {draft && (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void request(() => enqueue(draft)); }}>
-          <fieldset disabled={busy} className="space-y-3">
-            <label className="block text-sm">제목
-              <input className={field} required maxLength={200} value={draft.title}
-                onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-            </label>
-            <label className="block text-sm">시세표 앞 본문
-              <textarea className={field} required maxLength={6000} rows={3} value={draft.intro}
-                onChange={(e) => setDraft({ ...draft, intro: e.target.value })} />
-            </label>
-            <CardPreview card={draft.card} />
-            {extraSections(draft, 'morePrices')}
-            <label className="block text-sm">가입 조건 해설
-              <textarea className={field} required maxLength={6000} rows={4} value={draft.middle}
-                onChange={(e) => setDraft({ ...draft, middle: e.target.value })} />
-            </label>
-            <CardPreview card={draft.comparison} />
-            {extraSections(draft, 'details')}
-            <label className="block text-sm">마무리
-              <textarea className={field} required maxLength={6000} rows={3} value={draft.outro}
-                onChange={(e) => setDraft({ ...draft, outro: e.target.value })} />
-            </label>
-            <p className="text-sm text-gray-600">본문 {bodyLength.toLocaleString()}자 · 이미지 {2 + draft.morePrices.length + draft.details.length}장</p>
-            <div className="space-y-3 rounded-lg border border-gray-200 p-3">
-              <h3 className="text-sm font-semibold">출처 링크 (선택)</h3>
-              {draft.links.length === 0 && <p className="text-sm text-gray-600">출처 링크 없음</p>}
-              {draft.links.map((item, index) => (
-                <div key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_2fr_auto]">
-                  <label className="text-sm">제목
-                    <input className={field} required maxLength={100} value={item.title}
-                      onChange={(e) => {
-                        const title = e.target.value;
-                        setDraft({ ...draft, links: draft.links.map((link, i) => i === index ? { ...link, title } : link) });
-                      }} />
-                  </label>
-                  <label className="text-sm">링크
-                    <input type="url" className={field} required maxLength={2048} value={item.url} placeholder="https://"
-                      onChange={(e) => {
-                        const url = e.target.value;
-                        setDraft({ ...draft, links: draft.links.map((link, i) => i === index ? { ...link, url } : link) });
-                      }} />
-                  </label>
-                  <button type="button" className="px-2 py-2 text-sm text-gray-600 underline"
-                    onClick={() => setDraft({ ...draft, links: draft.links.filter((_, i) => i !== index) })}>삭제</button>
-                </div>
-              ))}
-              <div className="flex flex-wrap gap-3 text-sm text-zz-600">
-                <button type="button" className="underline disabled:opacity-50"
-                  disabled={draft.links.length >= 10 || draft.links.some((link) => link.url === 'https://zzikko.co.kr/sise')}
-                  onClick={() => setDraft({ ...draft, links: [...draft.links, { title: '찍고 휴대폰 시세', url: 'https://zzikko.co.kr/sise' }] })}>찍고 링크 추가</button>
-                <button type="button" className="underline disabled:opacity-50" disabled={draft.links.length >= 10}
-                  onClick={() => setDraft({ ...draft, links: [...draft.links, { title: '', url: '' }] })}>직접 추가</button>
-              </div>
-            </div>
-            <button className={button} disabled={busy || !profileId}>저장 · 승인 대기</button>
-          </fieldset>
-        </form>
-      )}
       {message && <p role="status" className="text-sm">{message}</p>}
       <div>
         <div className="flex items-center justify-between">
@@ -427,7 +395,9 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           </table>
         </div>
         {preview && (
+          // ⚠️ key 를 빼면 고치던 글이 다음에 여는 원고로 딸려 간다
           <DraftPreview
+            key={preview.id}
             item={preview}
             onClose={() => setPreview(null)}
             onSaved={() => void request(async () => {

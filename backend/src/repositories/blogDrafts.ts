@@ -295,10 +295,11 @@ export interface DraftEdit {
   outro: string;
   morePriceTexts?: string[];
   detailTexts?: [string, string];
+  links?: Payload['links'];
 }
 
 /**
- * 대기열에 든 원고의 **문단만** 고친다.
+ * 대기열에 든 원고의 **문단과 출처 링크만** 고친다.
  *
  * ⚠️ **표는 건드리지 않는다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고, 표 칸은
  *    코드가 계산해서 글자로 만들어 둔 것이다(`buildDraft`). 여기서 고칠 수 있게 하면
@@ -322,6 +323,7 @@ export async function updateDraft(id: number, edit: DraftEdit) {
   payload.intro = edit.intro;
   payload.outro = edit.outro;
   if (edit.middle !== undefined) payload.middle = edit.middle;
+  if (edit.links) payload.links = edit.links;
   // 보내온 만큼만 덮는다. 칸 수가 바뀌는 일은 없지만, 모자라게 와도 남은 문단을 비우지 않는다
   edit.morePriceTexts?.forEach((text, index) => {
     if (payload.morePrices[index]) payload.morePrices[index].text = text;
