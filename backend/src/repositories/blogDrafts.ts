@@ -275,6 +275,55 @@ export async function getDraft(id: number) {
   return { ...row, payload };
 }
 
+export interface DraftEdit {
+  title: string;
+  intro: string;
+  middle?: string;
+  outro: string;
+  morePriceTexts?: string[];
+  detailTexts?: [string, string];
+}
+
+/**
+ * 대기열에 든 원고의 **문단만** 고친다.
+ *
+ * ⚠️ **표는 건드리지 않는다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고, 표 칸은
+ *    코드가 계산해서 글자로 만들어 둔 것이다(`buildDraft`). 여기서 고칠 수 있게 하면
+ *    확인을 거치지 않은 숫자가 블로그로 나간다 — 시세 글에서 그건 오타가 아니라 사고다.
+ *
+ * ⚠️ **'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 지금 편집기에 적고 있어서,
+ *    고쳐 봐야 이미 집어간 자료에는 반영되지 않는다(`claim` 이 payload 를 통째로 들고 갔다).
+ *    '편집기 입력 완료' 는 이미 네이버에 들어가 있으므로 여기서 고칠 것이 아니다.
+ *
+ * `blog_drafts.title` 칸도 같이 맞춘다 — 목록은 payload 가 아니라 그 칸을 읽는다.
+ */
+export async function updateDraft(id: number, edit: DraftEdit) {
+  const row = await queryOne<{ payload: unknown }>(
+    "SELECT payload FROM blog_drafts WHERE id = ? AND status = 'queued'",
+    [id],
+  );
+  if (!row) return false;
+  const payload = (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload) as Payload;
+
+  payload.title = edit.title;
+  payload.intro = edit.intro;
+  payload.outro = edit.outro;
+  if (edit.middle !== undefined) payload.middle = edit.middle;
+  // 보내온 만큼만 덮는다. 칸 수가 바뀌는 일은 없지만, 모자라게 와도 남은 문단을 비우지 않는다
+  edit.morePriceTexts?.forEach((text, index) => {
+    if (payload.morePrices[index]) payload.morePrices[index].text = text;
+  });
+  edit.detailTexts?.forEach((text, index) => {
+    if (payload.details[index]) payload.details[index].text = text;
+  });
+
+  const result = await execute(
+    "UPDATE blog_drafts SET title = ?, payload = ? WHERE id = ? AND status = 'queued'",
+    [edit.title, JSON.stringify(payload), id],
+  );
+  return result.affectedRows > 0;
+}
+
 export async function deleteDraft(id: number) {
   const result = await execute("DELETE FROM blog_drafts WHERE id = ? AND status <> 'writing'", [id]);
   return result.affectedRows > 0 || !(await queryOne('SELECT id FROM blog_drafts WHERE id = ?', [id]));

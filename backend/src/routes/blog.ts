@@ -131,6 +131,26 @@ export default async function blogRoutes(app: FastifyInstance) {
     if (!draft) throw new HttpError(404, '없는 원고입니다.');
     return draft;
   });
+  /**
+   * 대기열 원고의 **문단만** 고친다. 표는 손대지 않는다 —
+   * 숫자는 시세표를 올릴 때 사람이 확인한 것이다 (`updateDraft` 주석 참고).
+   */
+  app.patch('/admin/blog/drafts/:id', async (request) => {
+    const { id } = parse(idParam, request.params);
+    const paragraph = z.string().trim().min(1).max(6000);
+    const edit = parse(z.object({
+      title: z.string().trim().min(1).max(200),
+      intro: paragraph,
+      middle: paragraph.optional(),
+      outro: paragraph,
+      morePriceTexts: z.array(paragraph).max(3).optional(),
+      detailTexts: z.tuple([paragraph, paragraph]).optional(),
+    }), request.body);
+    if (!(await drafts.updateDraft(id, edit))) {
+      throw new HttpError(409, '작성 대기 중인 원고만 고칠 수 있습니다.');
+    }
+    return { ok: true };
+  });
   app.delete('/admin/blog/drafts/:id', async (request) => {
     const { id } = parse(idParam, request.params);
     if (!(await drafts.deleteDraft(id))) throw new HttpError(409, '입력 중인 원고는 삭제할 수 없습니다.');

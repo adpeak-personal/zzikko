@@ -32,47 +32,125 @@ const STATUS = { queued: '작성 대기', writing: '입력 중', entered: '편�
 const field = 'block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const button = 'rounded-lg bg-zz-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
+/** 문단 한 자리. `key` 는 payload 의 어느 칸인지 — 고친 글을 되돌려 보낼 때 쓴다 */
+interface Slot { key: string; text: string; card?: Card }
+
 /**
  * 네이버에 **올라가는 차례** 그대로 늘어놓는다.
  *
  * ⚠️ 작업기(`py/blog_writer/run_login.py` 의 `_write_queued_draft`)와 **같은 순서**여야 한다.
  *    여기만 고치면 화면에서 본 것과 올라가는 글이 달라진다 — 한쪽을 바꾸면 양쪽을 같이 본다.
  */
-function layout(draft: Draft): Section[] {
-  const sections: Section[] = [{ text: draft.intro, card: draft.card }];
-  sections.push(...(draft.morePrices ?? []));
-  if (draft.comparison) sections.push({ text: draft.middle ?? '', card: draft.comparison });
-  else if (draft.middle) sections.push({ text: draft.middle } as Section);
-  sections.push(...(draft.details ?? []));
-  sections.push({ text: draft.outro } as Section);
-  return sections;
+function layout(draft: Draft): Slot[] {
+  const slots: Slot[] = [{ key: 'intro', text: draft.intro, card: draft.card }];
+  (draft.morePrices ?? []).forEach((section, index) =>
+    slots.push({ key: `more-${index}`, text: section.text, card: section.card }));
+  if (draft.comparison) slots.push({ key: 'middle', text: draft.middle ?? '', card: draft.comparison });
+  else if (draft.middle) slots.push({ key: 'middle', text: draft.middle });
+  (draft.details ?? []).forEach((section, index) =>
+    slots.push({ key: `detail-${index}`, text: section.text, card: section.card }));
+  slots.push({ key: 'outro', text: draft.outro });
+  return slots;
 }
 
-/** 대기열에 든 원고를 올라갈 모양으로 보여 준다. 표는 작업기가 **그림으로** 바꿔 넣는다. */
-function DraftPreview({ item, onClose }: { item: QueuedDraft; onClose: () => void }) {
-  const sections = layout(item.payload);
+/** 고친 문단을 payload 모양으로 되돌린다 (`PATCH /admin/blog/drafts/:id` 가 받는 모양) */
+function toEdit(title: string, slots: Slot[], texts: Record<string, string>) {
+  const at = (key: string) => texts[key] ?? slots.find((slot) => slot.key === key)?.text ?? '';
+  const pick = (prefix: string) => slots.filter((slot) => slot.key.startsWith(prefix)).map((slot) => at(slot.key));
+  const middle = slots.some((slot) => slot.key === 'middle') ? at('middle') : undefined;
+  const details = pick('detail-');
+  return {
+    title,
+    intro: at('intro'),
+    outro: at('outro'),
+    ...(middle ? { middle } : {}),
+    ...(pick('more-').length ? { morePriceTexts: pick('more-') } : {}),
+    ...(details.length === 2 ? { detailTexts: details as [string, string] } : {}),
+  };
+}
+
+/**
+ * 대기열에 든 원고를 올라갈 모양으로 보여 주고, **문단을 고칠 수 있게** 한다.
+ *
+ * ⚠️ **표는 못 고친다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고 칸은 코드가
+ *    계산한 것이다. 여기서 손대게 하면 확인을 거치지 않은 숫자가 블로그로 나간다.
+ * ⚠️ **'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 이미 자료를 들고 갔고,
+ *    '편집기 입력 완료' 는 네이버에 들어가 있어서 여기서 고칠 것이 아니다.
+ */
+function DraftPreview({ item, onClose, onSaved }: {
+  item: QueuedDraft; onClose: () => void; onSaved: () => void;
+}) {
+  const slots = layout(item.payload);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(item.payload.title);
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const canEdit = item.status === 'queued';
+  const textOf = (slot: Slot) => texts[slot.key] ?? slot.text;
+
+  const save = async () => {
+    setError('');
+    setSaving(true);
+    try {
+      await apiFetch(`${BASE}/drafts/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(toEdit(title, slots, texts)),
+      });
+      setEditing(false);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '고치지 못했어요.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="mt-3 rounded-lg border-2 border-zz-200 bg-white p-4">
       <div className="flex items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs text-gray-600">
             원고 #{item.id} · {item.profile ?? '삭제된 프로필'}
             {item.skin ? ` · 양식 ${item.skin}` : ''} · {STATUS[item.status]}
           </p>
-          <h4 className="mt-1 text-lg font-bold">{item.payload.title}</h4>
+          {editing
+            ? <input className={`${field} mt-1 font-bold`} value={title} onChange={(e) => setTitle(e.target.value)} />
+            : <h4 className="mt-1 text-lg font-bold">{item.payload.title}</h4>}
         </div>
-        <button type="button" className="shrink-0 text-sm text-gray-600 underline" onClick={onClose}>닫기</button>
+        <div className="flex shrink-0 items-center gap-3 text-sm">
+          {canEdit && !editing && (
+            <button type="button" className="text-zz-600 underline" onClick={() => setEditing(true)}>고치기</button>
+          )}
+          {editing && (
+            <>
+              <button type="button" className={button} disabled={saving} onClick={() => void save()}>
+                {saving ? '저장 중…' : '저장'}
+              </button>
+              <button type="button" className="text-gray-600 underline" disabled={saving}
+                onClick={() => { setEditing(false); setTexts({}); setTitle(item.payload.title); setError(''); }}>되돌리기</button>
+            </>
+          )}
+          <button type="button" className="text-gray-600 underline" onClick={onClose}>닫기</button>
+        </div>
       </div>
       <p className="mt-2 text-xs text-gray-600">
         아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
+        {canEdit ? ' 표의 숫자는 시세표에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
       </p>
+      {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
       <div className="mt-4 space-y-4">
-        {sections.map((section, index) => (
-          <div key={index} className="space-y-3">
-            {(section.text ?? '').split('\n').filter((line) => line.trim()).map((line, lineIndex) => (
-              <p key={lineIndex} className="text-sm leading-relaxed">{line}</p>
-            ))}
-            {section.card && <CardPreview card={section.card} />}
+        {slots.map((slot) => (
+          <div key={slot.key} className="space-y-3">
+            {editing ? (
+              <textarea className={field} rows={4} value={textOf(slot)}
+                onChange={(e) => setTexts({ ...texts, [slot.key]: e.target.value })} />
+            ) : (
+              textOf(slot).split('\n').filter((line) => line.trim()).map((line, index) => (
+                <p key={index} className="text-sm leading-relaxed">{line}</p>
+              ))
+            )}
+            {slot.card && <CardPreview card={slot.card} />}
           </div>
         ))}
         {item.payload.links?.length > 0 && (
@@ -317,7 +395,18 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
             </tbody>
           </table>
         </div>
-        {preview && <DraftPreview item={preview} onClose={() => setPreview(null)} />}
+        {preview && (
+          <DraftPreview
+            item={preview}
+            onClose={() => setPreview(null)}
+            onSaved={() => void request(async () => {
+              // 제목이 바뀌었을 수 있어 목록도 같이 새로 받는다
+              setPreview(await apiFetch<QueuedDraft>(`${BASE}/drafts/${preview.id}`));
+              await loadPage(history.page);
+              setMessage('원고를 고쳤어요.');
+            })}
+          />
+        )}
         {lastPage > 1 && (
           <nav aria-label="원고 페이지" className="mt-3 flex items-center justify-center gap-3 text-sm">
             <button type="button" className="rounded-md border px-3 py-1.5 disabled:opacity-40"
