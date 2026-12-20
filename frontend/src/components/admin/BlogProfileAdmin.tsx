@@ -139,6 +139,20 @@ export function BlogProfileAdmin({ items, skins }: { items: BlogProfile[]; skins
     }
   };
 
+  /** 로그인 상태. 보통은 작업기가 알아서 바꾸고, 다시 로그인시키고 싶을 때 '필요' 로 돌린다 */
+  const setLoggedIn = async (item: BlogProfile, loggedIn: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`${BASE}/${item.id}/login`, { method: 'PATCH', body: JSON.stringify({ loggedIn }) });
+      router.refresh();
+    } catch (err) {
+      fail(err, '바꾸지 못했어요.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
       <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-5 py-2.5">
@@ -197,7 +211,7 @@ export function BlogProfileAdmin({ items, skins }: { items: BlogProfile[]; skins
       ) : (
         // 표가 넓어서 모바일에서는 이 상자 안에서만 가로로 밀린다
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[840px] text-sm">
             <thead>
               <tr className="border-b border-gray-200 text-left text-[11px] font-semibold text-gray-500">
                 <th className="w-10 px-4 py-2">
@@ -214,6 +228,7 @@ export function BlogProfileAdmin({ items, skins }: { items: BlogProfile[]; skins
                 <th className="px-2 py-2">양식</th>
                 <th className="px-2 py-2">VPN 위치</th>
                 <th className="px-2 py-2">메모</th>
+                <th className="w-24 px-2 py-2">로그인 상태</th>
                 <th className="w-24 px-2 py-2">상태</th>
                 <th className="w-24 px-2 py-2 text-right">마지막 성공</th>
                 <th className="w-20 px-2 py-2" />
@@ -229,7 +244,7 @@ export function BlogProfileAdmin({ items, skins }: { items: BlogProfile[]; skins
                   <Fragment key={item.id}>
                     {newGroup && (
                       <tr className="border-b border-gray-100 bg-gray-50">
-                        <td colSpan={9} className="px-5 py-1.5 text-xs font-semibold text-gray-500">
+                        <td colSpan={10} className="px-5 py-1.5 text-xs font-semibold text-gray-500">
                           {item.expectedIp ? (
                             <span className="font-mono">{item.expectedIp}</span>
                           ) : (
@@ -287,6 +302,26 @@ export function BlogProfileAdmin({ items, skins }: { items: BlogProfile[]; skins
                       <td className="px-2 py-2 text-xs text-gray-500">{item.vpnLocation || '-'}</td>
                       <td className="max-w-[200px] truncate px-2 py-2 text-xs text-gray-500" title={item.note}>
                         {item.note || '-'}
+                      </td>
+                      <td className="px-2 py-2">
+                        {/* 작업기의 '로그인' 버튼은 '필요' 인 것만 차례로 연다 */}
+                        {account ? (
+                          <select
+                            value={item.loggedIn ? '완료' : '필요'}
+                            disabled={busy}
+                            onChange={(event) => void setLoggedIn(item, event.target.value === '완료')}
+                            aria-label={`${item.name} 로그인 상태`}
+                            className={cn(
+                              'rounded border border-transparent bg-transparent py-0.5 pl-1 pr-5 text-xs outline-none hover:border-gray-200 focus:border-zz-400 disabled:opacity-50',
+                              item.loggedIn ? 'text-emerald-700' : 'font-semibold text-amber-600',
+                            )}
+                          >
+                            <option value="필요">필요</option>
+                            <option value="완료">완료</option>
+                          </select>
+                        ) : (
+                          <span className="pl-1 text-xs text-gray-300">-</span>
+                        )}
                       </td>
                       <td className="px-2 py-2">
                         {/* 같은 IP 에서 이번에 돌릴 것만 켜 두면 된다 — 쉬는 프로필은 작업기가 건너뛴다 */}

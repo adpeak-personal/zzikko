@@ -445,6 +445,17 @@ const steps = [
   ADD COLUMN approved_at DATETIME NULL AFTER status`],
   },
   {
+    // 있던 프로필은 전부 '필요' 로 시작한다. 로그인이 남아 있는지는 작업 PC 만 안다 —
+    // 작업기의 '로그인' 을 한 번 누르면 남아 있는 것은 바로 '완료' 가 된다
+    name: 'blog_profiles.login_account_id — 로그인 상태 (필요/완료)',
+    check: (c) => hasColumn(c, 'blog_profiles', 'login_account_id'),
+    sql: [
+      `ALTER TABLE blog_profiles
+         ADD COLUMN login_account_id INT UNSIGNED NULL
+         COMMENT '네이버 로그인이 남아 있는 아이디 (nwork.n_idx)' AFTER pending_delete`,
+    ],
+  },
+  {
     // ⚠️ **시세 글 주소엔 날짜를 넣지 않는다 — 지역당 글은 하나다**(`/sise/suwon`).
     // 라우트는 `regionSlug(region)` 로 찾아 갈아끼우는데(`routes/sise.ts`), 그 전에 저장된 글은
     // `suwon-2026-11-20` 처럼 날짜가 붙어 있다. 이름이 달라 못 찾으므로 같은 지역을

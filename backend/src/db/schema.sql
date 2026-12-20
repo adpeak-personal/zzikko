@@ -572,6 +572,9 @@ CREATE TABLE blog_profiles (
   -- 지우기로 표시해 둔 것. 서버는 PC 의 크롬 폴더를 못 지우므로,
   -- 작업기가 폴더를 지운 뒤에 이 행을 없앤다
   pending_delete TINYINT(1) NOT NULL DEFAULT 0,
+  -- 이 프로필의 크롬에 네이버 로그인이 남아 있는 아이디 (nwork.n_idx).
+  -- 지금 붙은 아이디와 같아야 '완료' 다. 비었거나 다르면 '필요'
+  login_account_id INT UNSIGNED NULL,
   last_ok_at  DATETIME     NULL COMMENT '이 프로필로 마지막에 로그인이 통한 시각',
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

@@ -399,6 +399,8 @@ export interface BlogProfile {
   active: boolean;
   /** 지우기로 표시해 둔 것. 작업기가 PC 의 폴더를 지운 뒤 행을 없앤다 */
   pendingDelete: boolean;
+  /** 지금 붙은 아이디로 네이버에 로그인돼 있는지 (화면의 '로그인 상태' 필요/완료) */
+  loggedIn: boolean;
   /** 이 프로필로 마지막에 로그인이 통한 시각 */
   lastOkAt: string | null;
   /** 이 프로필에 붙은 계정. **하나만 붙이는 게 원칙**이다 */
@@ -414,11 +416,10 @@ export interface BlogProfileAccount {
   lastLoginCheckAt: string | null;
 }
 
-/** 작업기(py)에게만 주는 계정 — 비밀번호가 들어 있다 */
+/** 작업기(py)에게만 주는 계정. 로그인은 사람이 하므로 비밀번호를 싣지 않는다 */
 export interface RunnerAccount {
   id: number;
   loginId: string;
-  password: string;
   lastLoginCheckAt: string | null;
 }
 
@@ -435,5 +436,7 @@ export interface RunnerProfile {
   vpnLocation: string;
   /** 작업기가 쓸 양식 번호 (`lib/blog/skins.ts`) */
   skin: number;
+  /** 지금 붙은 아이디로 로그인돼 있는지. 작업기의 '로그인' 은 아닌 것만 돈다 */
+  loggedIn: boolean;
   accounts: RunnerAccount[];
 }

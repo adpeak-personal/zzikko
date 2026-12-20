@@ -27,9 +27,17 @@ interface ProfileRow extends RowDataPacket {
   skin: number;
   active: number;
   pending_delete: number;
+  login_account_id: number | null;
   last_ok_at: string | null;
   created_at: string;
 }
+
+/**
+ * 로그인이 남아 있는지. 크롬 폴더가 프로필·아이디마다 따로라, **로그인했던 아이디가 지금 붙은
+ * 아이디와 같을 때만** 완료다. 아이디를 바꿔 달면 따로 손대지 않아도 '필요' 로 돌아간다.
+ */
+const isLoggedIn = (row: ProfileRow, accounts: { id: number }[]): boolean =>
+  accounts.some((account) => account.id === row.login_account_id);
 
 const toProfile = (row: ProfileRow, accounts: BlogProfileAccount[]): BlogProfile => ({
   id: row.id,
@@ -46,6 +54,7 @@ const toProfile = (row: ProfileRow, accounts: BlogProfileAccount[]): BlogProfile
   skin: row.skin,
   active: Boolean(row.active),
   pendingDelete: Boolean(row.pending_delete),
+  loggedIn: isLoggedIn(row, accounts),
   lastOkAt: row.last_ok_at,
   accounts,
 });
@@ -161,6 +170,8 @@ export async function updateProfile(id: number, oldName: string, input: ProfileI
   }
   if (input.name !== oldName) {
     await execute('UPDATE nwork SET work_profile = ? WHERE work_profile = ?', [input.name, oldName]);
+    // 크롬 폴더 이름이 프로필 이름이다. 이름이 바뀌면 새 폴더로 열려서 다시 로그인해야 한다
+    await execute('UPDATE blog_profiles SET login_account_id = NULL WHERE id = ?', [id]);
   }
 }
 
@@ -170,8 +181,24 @@ export async function deleteProfile(id: number, name: string): Promise<void> {
   await execute('DELETE FROM blog_profiles WHERE id = ?', [id]);
 }
 
-export async function markProfileOk(name: string): Promise<void> {
-  await execute('UPDATE blog_profiles SET last_ok_at = NOW() WHERE name = ?', [name]);
+/** 작업기가 로그인된 것을 눈으로 확인했다 */
+export async function markProfileOk(name: string, accountId: number): Promise<void> {
+  await execute('UPDATE blog_profiles SET last_ok_at = NOW(), login_account_id = ? WHERE name = ?', [accountId, name]);
+}
+
+/** 로그인 상태를 바꾼다. 완료로 바꾸려면 붙은 아이디가 있어야 한다 — 없으면 false */
+export async function setLoggedIn(id: number, name: string, loggedIn: boolean): Promise<boolean> {
+  let accountId: number | null = null;
+  if (loggedIn) {
+    const row = await queryOne<RowDataPacket & { n_idx: number }>(
+      'SELECT n_idx FROM nwork WHERE work_profile = ? ORDER BY use_status DESC, n_idx LIMIT 1',
+      [name],
+    );
+    if (!row) return false;
+    accountId = row.n_idx;
+  }
+  await execute('UPDATE blog_profiles SET login_account_id = ? WHERE id = ?', [accountId, id]);
+  return true;
 }
 
 /* ── 작업기(py)가 받아 가는 묶음 ── */
@@ -179,13 +206,13 @@ export async function markProfileOk(name: string): Promise<void> {
 interface RunnerRow extends RowDataPacket {
   n_idx: number;
   n_id: string;
-  n_pwd: string;
   work_profile: string;
   last_login_chk: string | null;
 }
 
 /**
- * 돌릴 프로필과 그 안의 계정들. **여기서만 비밀번호가 나간다.**
+ * 돌릴 프로필과 그 안의 계정들. **여기서만 프록시 비밀번호가 나간다.**
+ * 계정 비밀번호는 싣지 않는다 — 네이버 로그인은 사람이 크롬에서 직접 한다.
  * 쓸 수 없다고 표시된 계정(`use_status = 0`)은 빼고 준다 — 막힌 아이디로 또 두드릴 이유가 없다.
  */
 export async function runnerBundle(onlyProfile?: string): Promise<RunnerProfile[]> {
@@ -201,7 +228,7 @@ export async function runnerBundle(onlyProfile?: string): Promise<RunnerProfile[
 
   const names = profiles.map((p) => p.name);
   const rows = await query<RunnerRow>(
-    `SELECT n_idx, n_id, n_pwd, work_profile, last_login_chk
+    `SELECT n_idx, n_id, work_profile, last_login_chk
        FROM nwork
       WHERE use_status = 1 AND work_profile IN (${names.map(() => '?').join(',')})
       ORDER BY n_idx`,
@@ -211,7 +238,7 @@ export async function runnerBundle(onlyProfile?: string): Promise<RunnerProfile[
   const byProfile = new Map<string, RunnerAccount[]>();
   for (const row of rows) {
     const list = byProfile.get(row.work_profile) ?? [];
-    list.push({ id: row.n_idx, loginId: row.n_id, password: row.n_pwd, lastLoginCheckAt: row.last_login_chk });
+    list.push({ id: row.n_idx, loginId: row.n_id, lastLoginCheckAt: row.last_login_chk });
     byProfile.set(row.work_profile, list);
   }
 
@@ -226,6 +253,7 @@ export async function runnerBundle(onlyProfile?: string): Promise<RunnerProfile[
     expectedIp: p.expected_ip,
     vpnLocation: p.vpn_location,
     skin: p.skin,
+    loggedIn: isLoggedIn(p, byProfile.get(p.name) ?? []),
     accounts: byProfile.get(p.name) ?? [],
   }));
 }

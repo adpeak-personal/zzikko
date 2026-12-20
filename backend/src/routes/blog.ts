@@ -13,8 +13,8 @@ import { listSpecs } from '../repositories/content.js';
 /**
  * 블로그 작업 프로필 — 전부 운영진 전용.
  *
- * ⚠️ `/admin/blog/runner` 는 **계정 비밀번호와 프록시 비밀번호를 그대로 내려준다.**
- * 작업기(py)가 로그인을 대신해야 해서 어쩔 수 없다. 그래서 이 길은
+ * ⚠️ `/admin/blog/runner` 는 **프록시 비밀번호를 그대로 내려준다.**
+ * 작업기(py)가 그 프록시로 크롬을 띄워야 해서 어쩔 수 없다. 그래서 이 길은
  * 운영진 세션으로만 열리고, 어드민 화면은 절대 부르지 않는다(브라우저로 새면 안 된다).
  */
 const idParam = z.object({ id: z.coerce.number().int().positive() });
@@ -259,7 +259,7 @@ export default async function blogRoutes(app: FastifyInstance) {
 
   /* ── 작업기(py)가 쓰는 길 ── */
 
-  /** 돌릴 프로필과 계정(비밀번호 포함). `?profile=prof-01` 로 하나만 받을 수도 있다 */
+  /** 돌릴 프로필과 계정. `?profile=prof-01` 로 하나만 받을 수도 있다 */
   app.get('/admin/blog/runner', async (request) => {
     const { profile } = parse(z.object({ profile: z.string().trim().max(100).optional() }), request.query);
     return { items: await profiles.runnerBundle(profile) };
@@ -305,6 +305,21 @@ export default async function blogRoutes(app: FastifyInstance) {
     return { recorded: await profiles.recordIpIfEmpty(row.name, ip) };
   });
 
+  /**
+   * 로그인 상태(필요/완료). 어드민 표에서 사람이 바꾸거나, 작업기가 풀린 것을 보고 '필요' 로 돌린다.
+   * '완료' 는 보통 작업기가 로그인을 확인하고 `login-result` 로 적는다.
+   */
+  app.patch('/admin/blog/profiles/:id/login', async (request) => {
+    const { id } = parse(idParam, request.params);
+    const row = await profiles.findProfile(id);
+    if (!row) throw notFound('프로필');
+    const { loggedIn } = parse(z.object({ loggedIn: z.boolean() }), request.body);
+    if (!(await profiles.setLoggedIn(id, row.name, loggedIn))) {
+      throw badRequest('이 프로필에 붙은 아이디가 없습니다.');
+    }
+    return { ok: true };
+  });
+
   /** 로그인 결과 보고. 실패하면 그 계정이 '쓸 수 없음'으로 내려간다 */
   app.post('/admin/blog/login-result', async (request) => {
     const input = parse(
@@ -317,7 +332,7 @@ export default async function blogRoutes(app: FastifyInstance) {
       request.body,
     );
     if (!(await profiles.reportLogin(input.accountId, input.ok))) throw notFound('계정');
-    if (input.ok && input.profile) await profiles.markProfileOk(input.profile);
+    if (input.ok && input.profile) await profiles.markProfileOk(input.profile, input.accountId);
     return { ok: true };
   });
 }

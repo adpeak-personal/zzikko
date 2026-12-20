@@ -394,7 +394,7 @@ export interface PlanList {
 }
 
 /* ── 블로그 작업 프로필 (IP ↔ 크롬 프로필 한 쌍) ──
- * 작업기(py)만 쓰는 `RunnerProfile` 은 비밀번호가 들어 있어 프론트에 두지 않는다.
+ * 작업기(py)만 쓰는 `RunnerProfile` 은 프록시 비밀번호가 들어 있어 프론트에 두지 않는다.
  */
 /**
  * 블로그 **양식** 하나 (`backend/src/lib/blog/skins.ts`).
@@ -428,6 +428,8 @@ export interface BlogProfile {
   active: boolean;
   /** 지우기로 표시해 둔 것. 작업기가 PC 의 폴더를 지운 뒤 행을 없앤다 */
   pendingDelete: boolean;
+  /** 지금 붙은 아이디로 네이버에 로그인돼 있는지 (화면의 '로그인 상태' 필요/완료) */
+  loggedIn: boolean;
   /** 이 프로필로 마지막에 로그인이 통한 시각 */
   lastOkAt: string | null;
   /** 이 프로필에 붙은 계정. **하나만 붙이는 게 원칙**이다 */
