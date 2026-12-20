@@ -51,7 +51,7 @@ const JOIN_ALIAS: Record<string, SiseRow['joinType']> = {
 const SheetSchema = z.object({
   models: z
     .array(z.string())
-    .describe('가격을 옮기기 전에 먼저 적는 목록. 가격이 하나라도 적힌 기종 줄의 이름을 위에서부터 전부.'),
+    .describe('가격을 옮기기 전에 먼저 적는 목록. 가격표에 있는 기종 줄의 이름을 위에서부터 전부.'),
   note: z
     .string()
     .describe('표 머리에 적힌 조건문을 그대로. 예: "KT, LG → SK 유심만 이동시 25% 요금할인". 없으면 빈 문자열.'),
@@ -73,7 +73,10 @@ const SheetSchema = z.object({
         ),
       }),
     )
-    .describe('models 에 적은 기종을 빠짐없이, 같은 순서로. 요금제 열이 여러 개면 요금제마다 번이·기변을 따로 넣는다.'),
+    .describe(
+      'models 에 적은 기종을 빠짐없이, 같은 순서로. 요금제 열이 여러 개면 요금제마다 번이·기변을 따로 넣는다. ' +
+        '모든 칸이 글자거나 빈 기종도 빼지 말고 prices 만 빈 목록으로 둔다.',
+    ),
 });
 
 const PROMPT = `첨부한 이미지는 한국 휴대폰 판매점의 시세표다. 표의 모든 칸을 빠짐없이 읽어라.
@@ -99,6 +102,7 @@ const PROMPT = `첨부한 이미지는 한국 휴대폰 판매점의 시세표�
 - **음수는 페이백이다.** -23 은 "23만원을 돌려준다"는 뜻이다. 빨간 글씨로 적히는 경우가 많다.
 - 빼기 기호를 절대 빠뜨리지 마라. 부호 하나가 54만원 차이를 만든다.
 - 칸이 비었거나 검게 칠해졌거나 "소진"·"문의" 같은 글자면 그 칸은 넣지 마라.
+  그 줄의 칸이 **전부** 그러면 기종은 items 에 남기고 prices 를 빈 목록으로 둔다. 숫자가 보이는 줄을 비우지 마라.
 
 표에 통신사 머리글이 없으면(잘린 이미지 등) 통신사를 추측하지 마라. 그럴 땐 빈 목록을 주고
 note 에 "통신사 머리글이 없어 읽을 수 없다"고 적어라.
@@ -131,7 +135,7 @@ const MAX_TOKENS = 32000;
 const TOTAL_MS = 105_000;
 /** 남은 시간이 이보다 짧으면 다시 읽지 않는다 */
 const RETRY_MIN_MS = 45_000;
-/** 먼저 적은 기종 가운데 이만큼은 가격까지 읽어야 다 읽은 것으로 본다 */
+/** 먼저 적은 기종 가운데 이만큼은 items 에 나와야 다 읽은 것으로 본다 */
 const COMPLETE_RATIO = 0.9;
 /** 겹친 자리에 들어갈 수 있는 기종 수 */
 const EDGE_ITEMS = 4;
@@ -142,7 +146,7 @@ export async function extractSheet(
   mimetype: string,
   /** 모델을 바꿔 정확도를 견줄 때만 넘긴다. 평소엔 ANTHROPIC_MODEL 을 쓴다. */
   modelOverride?: string,
-): Promise<SiseSheetDraft & { usage: Usage; model: string }> {
+): Promise<SiseSheetDraft & { unpriced: string[]; usage: Usage; model: string }> {
   const client = anthropic();
   if (!client) throw badRequest('ANTHROPIC_API_KEY 가 없어 시세표를 읽을 수 없습니다.');
 
@@ -159,7 +163,8 @@ export async function extractSheet(
   };
   const note = [...new Set(answers.map((a) => a.sheet.note.trim()).filter(Boolean))].join(' / ');
 
-  const rows = joinPieces(answers.map((a) => a.sheet.items))
+  const items = joinPieces(answers.map((a) => a.sheet.items));
+  const rows = items
     .flatMap(({ prices, ...item }) => prices.map((price) => normalizeRow({ ...item, ...price })))
     .filter((row): row is SiseRow => row !== null);
   if (rows.length === 0) {
@@ -172,13 +177,21 @@ export async function extractSheet(
     );
   }
 
-  return { note: note.slice(0, 300), rows, usage, model };
+  // 가격 없이 빠지는 기종은 화면에 알린다. 말없이 빼면 잘못 빠진 것도 아무도 모른다
+  const unpriced = [
+    ...new Set(items.filter((item) => item.prices.length === 0).map((item) => `${item.model} ${item.storage}`.trim())),
+  ];
+
+  return { note: note.slice(0, 300), rows, unpriced, usage, model };
 }
 
 /**
  * 조각 하나(`upTo` 의 마지막)를 읽는다. 빠뜨린 게 많으면 시간이 남는 한 다시 읽는다.
  *
  * 일부만 읽은 걸 그대로 넘기면 사람이 빠진 줄을 못 알아챈다 — 끝내 모자라면 실패로 둔다.
+ *
+ * ⚠️ 가격이 빈 기종(`prices: []`)도 읽은 것으로 센다. 칸이 전부 "문의" 인 줄이 흔한데,
+ *    그걸 못 읽은 것으로 세던 동안 멀쩡한 표가 "기종 8개 중 7개" 로 매번 실패했다.
  */
 async function readPiece(
   client: Client,
@@ -196,7 +209,7 @@ async function readPiece(
     usage.output_tokens += answer.usage.output_tokens;
 
     const listed = answer.sheet.models.length;
-    const read = answer.sheet.items.filter((item) => item.prices.length > 0).length;
+    const read = answer.sheet.items.length;
     // 표가 있는 조각을 "없다" 고 할 때가 있다. 정말 없는 조각(부가서비스 안내)도 있으니 한 번만 더 묻는다
     if (listed === 0 && read === 0 && count > 1 && !emptyOnce) {
       emptyOnce = true;

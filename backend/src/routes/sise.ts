@@ -128,7 +128,7 @@ export default async function siseRoutes(app: FastifyInstance) {
     const processed = await processImage(image.data);
     const saved = await saveBuffer(`sise/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.webp`, processed.body, 'image/webp');
 
-    return { imageUrl: saved.url, note: draft.note, rows: draft.rows, usd: readCost };
+    return { imageUrl: saved.url, note: draft.note, rows: draft.rows, unpriced: draft.unpriced, usd: readCost };
   });
 
   /**
@@ -140,16 +140,7 @@ export default async function siseRoutes(app: FastifyInstance) {
     const input = parse(saveSchema, request.body);
     const rows = input.rows as SiseRow[];
 
-    const sheetId = await sise.createSheet({
-      region: input.region,
-      datedOn: input.datedOn,
-      imageUrl: input.imageUrl,
-      rows,
-      note: input.note,
-      createdBy: request.user!.id,
-    });
-
-    const previous = await sise.findPreviousSheet(input.region, input.datedOn, sheetId);
+    const previous = await sise.findPreviousSheet(input.region, input.datedOn);
     const comparison = previous ? compareSheets(rows, previous.rows) : null;
 
     const slug = regionSlug(input.region);
@@ -183,6 +174,19 @@ export default async function siseRoutes(app: FastifyInstance) {
 
     if (written) logUsage(request, '시세 글 작성', written.model, written.usage);
     else request.log.info({ region: input.region }, '변동 없음 — 글은 그대로 두고 시세표만 갱신');
+
+    /*
+     * ⚠️ 시세표는 글을 다 쓴 **뒤에** 넣는다. 먼저 넣으면 글쓰기가 실패했을 때 시세표만 남고,
+     *    다시 저장하면 그 표와 견줘 "변동 없음" 이 돼서 옛 본문에 새 제목만 붙는다.
+     */
+    const sheetId = await sise.createSheet({
+      region: input.region,
+      datedOn: input.datedOn,
+      imageUrl: input.imageUrl,
+      rows,
+      note: input.note,
+      createdBy: request.user!.id,
+    });
 
     /*
      * 주소에 날짜를 넣지 않는다 — 지역당 글은 하나다.

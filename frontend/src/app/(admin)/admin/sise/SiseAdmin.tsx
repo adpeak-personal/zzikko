@@ -15,6 +15,8 @@ interface Draft {
   imageUrl: string;
   note: string;
   rows: SiseRow[];
+  /** 줄은 있는데 가격이 하나도 없어 빠진 기종 */
+  unpriced: string[];
 }
 
 /** 붙어 있는 키워드를 읽기 좋게 띄운다 — '수원휴대폰성지' → '수원 휴대폰 성지' */
@@ -317,6 +319,11 @@ export function SiseAdmin({
             {draft.rows.length}칸을 읽었습니다. <b className="text-zz-700">음수는 페이백</b>입니다 (-75 = 75만원 돌려줌).
             틀린 숫자는 바로 고치세요.
           </p>
+          {draft.unpriced.length > 0 && (
+            <p className="mt-2 rounded-lg bg-zz-50 px-3 py-2 text-sm text-zz-700">
+              가격이 없어 뺀 기종: <b>{draft.unpriced.join(', ')}</b> — 표에 숫자가 있는데 여기 있다면 다시 읽어 주세요.
+            </p>
+          )}
 
           <label className="mt-4 block text-sm font-semibold text-gray-600">
             표에 붙은 조건

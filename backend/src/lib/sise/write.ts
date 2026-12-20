@@ -82,6 +82,12 @@ export interface WriteInput {
   previousDate: string | null;
 }
 
+/**
+ * 글은 3천 토큰 남짓이지만 모델이 쓰기 전에 생각하는 양도 여기서 나간다.
+ * 8000 이던 동안 평소에도 5~7천을 썼고, 기종이 많은 서울 글이 중간에 잘렸다.
+ */
+const MAX_TOKENS = 16000;
+
 export async function writeReport(
   input: WriteInput,
   /** 모델을 바꿔 글맛을 견줄 때만 넘긴다. 평소엔 ANTHROPIC_WRITE_MODEL 을 쓴다. */
@@ -91,17 +97,26 @@ export async function writeReport(
   if (!client) throw badRequest('ANTHROPIC_API_KEY 가 없어 글을 쓸 수 없습니다.');
 
   const model = modelOverride ?? WRITE_MODEL;
-  const response = await client.messages.parse({
+  const format = zodOutputFormat(ReportSchema);
+  // `messages.parse` 는 답이 잘리면 이유 없는 예외를 던져 500 이 된다(`extract.ts` 참고)
+  const response = await client.messages.create({
     model,
-    max_tokens: 8000,
-    output_config: { format: zodOutputFormat(ReportSchema) },
+    max_tokens: MAX_TOKENS,
+    output_config: { format },
     messages: [{ role: 'user', content: buildPrompt(input) }],
   });
 
   if (response.stop_reason === 'refusal') throw badRequest('이 내용으로는 글을 쓸 수 없습니다.');
 
-  const parsed = response.parsed_output;
-  if (!parsed) throw badRequest('글을 쓰지 못했습니다. 다시 시도해주세요.');
+  if (response.stop_reason === 'max_tokens') throw badRequest('글이 길어 중간에 잘렸습니다. 다시 저장해주세요.');
+
+  const text = response.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+  let parsed: z.infer<typeof ReportSchema>;
+  try {
+    parsed = format.parse(text);
+  } catch {
+    throw badRequest('글을 쓰지 못했습니다. 다시 저장해주세요.');
+  }
 
   return {
     // 제목이 비면 기본 제목으로 — 빈 제목이 발행되는 것보단 낫다

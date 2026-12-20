@@ -73,15 +73,16 @@ export async function getSheet(id: number): Promise<SiseSheet | null> {
 /**
  * 같은 지역의 직전 시세표. 비교 대상이 된다.
  *
- * 기준일이 같은 날 두 장이 올라올 수 있어 id 로도 끊는다 — 그래야 자기 자신을 집지 않는다.
+ * **새 시세표를 넣기 전에** 부른다. 넣은 뒤에 부르면 자기 자신을 집는다.
+ * 기준일이 같은 날 두 장이 올라올 수 있어 같은 날짜면 나중에 넣은 것을 고른다.
  */
-export async function findPreviousSheet(region: string, datedOn: string, excludeId: number): Promise<SiseSheet | null> {
+export async function findPreviousSheet(region: string, datedOn: string): Promise<SiseSheet | null> {
   const row = await queryOne<SheetRow>(
     `SELECT * FROM sise_sheets
-      WHERE region = ? AND id <> ? AND (dated_on < ? OR (dated_on = ? AND id < ?))
+      WHERE region = ? AND dated_on <= ?
       ORDER BY dated_on DESC, id DESC
       LIMIT 1`,
-    [region, excludeId, datedOn, datedOn, excludeId],
+    [region, datedOn],
   );
   return row ? toSheet(row) : null;
 }
