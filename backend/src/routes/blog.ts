@@ -147,7 +147,16 @@ export default async function blogRoutes(app: FastifyInstance) {
       detailTexts: z.tuple([paragraph, paragraph]).optional(),
     }), request.body);
     if (!(await drafts.updateDraft(id, edit))) {
-      throw new HttpError(409, '작성 대기 중인 원고만 고칠 수 있습니다.');
+      throw new HttpError(409, '승인 대기나 작성 대기 중인 원고만 고칠 수 있습니다.');
+    }
+    return { ok: true };
+  });
+  /** 승인한 원고만 작업기가 집어간다. 입력이 시작된 뒤에는 바꿀 수 없다 */
+  app.patch('/admin/blog/drafts/:id/approval', async (request) => {
+    const { id } = parse(idParam, request.params);
+    const { approved } = parse(z.object({ approved: z.boolean() }), request.body);
+    if (!(await drafts.setApproved(id, approved))) {
+      throw new HttpError(409, '상태를 바꿀 수 없습니다. 새로고침해서 지금 상태를 확인해주세요.');
     }
     return { ok: true };
   });

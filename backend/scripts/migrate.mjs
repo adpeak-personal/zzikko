@@ -436,6 +436,15 @@ const steps = [
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   },
   {
+    // 이미 '작성 대기' 인 원고는 그대로 둔다(검수하고 넣은 것이다). 승인 시각이 비어 있으면
+    // 만든 시각으로 줄을 세우므로(`repositories/blogDrafts.ts`) 순서도 바뀌지 않는다.
+    name: "blog_drafts — '승인 대기' 상태와 승인 시각",
+    check: (c) => hasColumn(c, 'blog_drafts', 'approved_at'),
+    sql: [`ALTER TABLE blog_drafts
+  MODIFY status ENUM('queued', 'writing', 'entered', 'pending') NOT NULL DEFAULT 'pending',
+  ADD COLUMN approved_at DATETIME NULL AFTER status`],
+  },
+  {
     // ⚠️ **시세 글 주소엔 날짜를 넣지 않는다 — 지역당 글은 하나다**(`/sise/suwon`).
     // 라우트는 `regionSlug(region)` 로 찾아 갈아끼우는데(`routes/sise.ts`), 그 전에 저장된 글은
     // `suwon-2026-11-20` 처럼 날짜가 붙어 있다. 이름이 달라 못 찾으므로 같은 지역을

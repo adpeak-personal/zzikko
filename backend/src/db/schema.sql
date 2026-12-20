@@ -536,7 +536,10 @@ CREATE TABLE blog_drafts (
   sheet_id INT UNSIGNED NOT NULL,
   title VARCHAR(200) NOT NULL,
   payload JSON NOT NULL,
-  status ENUM('queued', 'writing', 'entered') NOT NULL DEFAULT 'queued',
+  -- pending 승인 대기 → queued 작성 대기(승인함) → writing 입력 중 → entered 편집기 입력 완료
+  status ENUM('queued', 'writing', 'entered', 'pending') NOT NULL DEFAULT 'pending',
+  -- 승인한 시각. 작업기가 이 순서로 집어간다
+  approved_at DATETIME NULL,
   claim_token CHAR(36) NULL,
   claimed_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

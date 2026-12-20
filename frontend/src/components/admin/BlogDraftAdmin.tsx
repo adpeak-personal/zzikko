@@ -23,12 +23,14 @@ interface Draft {
   /** 모델이 써준 문장인가 — false 면 틀 문장이다 */
   written: boolean;
 }
-interface QueueItem { id: number; profile: string | null; title: string; status: keyof typeof STATUS; createdAt: string }
+interface QueueItem { id: number; profile: string | null; title: string; status: keyof typeof STATUS; createdAt: string;
+  /** 그 프로필에서 몇 번째로 작성되나. '작성 대기' 일 때만 있다 */
+  turn: number | null }
 interface QueuedDraft extends QueueItem { skin: number | null; payload: Draft }
 interface QueuePage { items: QueueItem[]; total: number; size: number; page: number }
 
 const BASE = '/admin/blog';
-const STATUS = { queued: '작성 대기', writing: '입력 중', entered: '편집기 입력 완료' };
+const STATUS = { pending: '승인 대기', queued: '작성 대기', writing: '입력 중', entered: '편집기 입력 완료' };
 const field = 'block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const button = 'rounded-lg bg-zz-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
@@ -74,7 +76,7 @@ function toEdit(title: string, slots: Slot[], texts: Record<string, string>) {
  *
  * ⚠️ **표는 못 고친다.** 숫자는 시세표를 올릴 때 사람이 확인한 것이고 칸은 코드가
  *    계산한 것이다. 여기서 손대게 하면 확인을 거치지 않은 숫자가 블로그로 나간다.
- * ⚠️ **'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 이미 자료를 들고 갔고,
+ * ⚠️ **'승인 대기'·'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 이미 자료를 들고 갔고,
  *    '편집기 입력 완료' 는 네이버에 들어가 있어서 여기서 고칠 것이 아니다.
  */
 function DraftPreview({ item, onClose, onSaved }: {
@@ -86,7 +88,7 @@ function DraftPreview({ item, onClose, onSaved }: {
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const canEdit = item.status === 'queued';
+  const canEdit = item.status === 'pending' || item.status === 'queued';
   const textOf = (slot: Slot) => texts[slot.key] ?? slot.text;
 
   const save = async () => {
@@ -224,6 +226,17 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
     setMessage('원고를 삭제했어요.');
   }
 
+  async function setApproved(item: QueueItem, approved: boolean) {
+    try {
+      await apiFetch(`${BASE}/drafts/${item.id}/approval`, { method: 'PATCH', body: JSON.stringify({ approved }) });
+      setMessage(approved ? '승인했어요. 승인한 순서대로 작성돼요.' : '승인을 거뒀어요. 다시 승인하기 전에는 작성되지 않아요.');
+    } finally {
+      // 거절돼도 새로 받는다 — 그 사이 작업기가 집어갔을 수 있다
+      await loadPage(history.page);
+      if (preview?.id === item.id) await openPreview(item);
+    }
+  }
+
   async function enqueue(current: Draft) {
     await apiFetch(`${BASE}/drafts`, {
       method: 'POST',
@@ -236,7 +249,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
       }),
     });
     setDraft(null);
-    setMessage('작성 대기열에 추가했어요.');
+    setMessage('승인 대기로 저장했어요. 아래 목록에서 승인하면 작업기가 작성해요.');
     await loadPage(1);
   }
 
@@ -345,7 +358,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
                   onClick={() => setDraft({ ...draft, links: [...draft.links, { title: '', url: '' }] })}>직접 추가</button>
               </div>
             </div>
-            <button className={button} disabled={busy || !profileId}>검수 완료 · 작성 대기</button>
+            <button className={button} disabled={busy || !profileId}>저장 · 승인 대기</button>
           </fieldset>
         </form>
       )}
@@ -356,6 +369,9 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           <button type="button" className="text-sm text-zz-600 underline" disabled={busy}
             onClick={() => void request(() => loadPage(history.page))}>새로고침</button>
         </div>
+        <p className="mt-1 text-sm text-gray-600">
+          <strong>작성 대기</strong>로 바꾼(승인한) 원고만, 프로필마다 먼저 승인한 것부터 한 번에 1개씩 작성해요.
+        </p>
         <div className="mt-3 overflow-x-auto rounded-lg border border-gray-200">
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="bg-gray-50 text-gray-700">
@@ -370,7 +386,22 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
                 <tr key={item.id}>
                   <td className="px-3 py-2 font-medium">{item.title}</td>
                   <td className="whitespace-nowrap px-3 py-2">{item.profile ?? '삭제된 프로필'}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{STATUS[item.status]}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {item.status === 'pending' || item.status === 'queued' ? (
+                      <div className="flex items-center gap-2">
+                        <select className="rounded-md border border-gray-300 px-2 py-1" disabled={busy}
+                          aria-label={`${item.title} 상태`} value={item.status}
+                          onChange={(e) => {
+                            const approved = e.target.value === 'queued';
+                            void request(() => setApproved(item, approved));
+                          }}>
+                          <option value="pending">{STATUS.pending}</option>
+                          <option value="queued">{STATUS.queued}</option>
+                        </select>
+                        {item.turn !== null && <span className="text-xs text-gray-600">{item.turn}번째</span>}
+                      </div>
+                    ) : STATUS[item.status]}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{item.createdAt.slice(0, 10)}</td>
                   <td className="px-3 py-2">
                     <button type="button" disabled={busy}

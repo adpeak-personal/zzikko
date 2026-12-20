@@ -231,10 +231,18 @@ export async function writeDraft(
   };
 }
 
+/**
+ * 작업기가 원고를 집어가는 차례 — **먼저 승인한 것부터.**
+ * 승인 기능 전에 들어온 원고는 승인 시각이 없어서 만든 시각으로 본다.
+ * 목록에 보이는 차례(`listDrafts`)와 실제로 집어가는 차례(`claim`)가 같은 규칙을 쓴다.
+ */
+const TURN = (alias: string) => `COALESCE(${alias}.approved_at, ${alias}.created_at)`;
+
+/** 원고를 넣는다. **'승인 대기' 로 들어가고**, 승인해야 작업기가 집어간다 */
 export async function enqueue(profileId: number, sheetId: number, draft: Payload) {
   const result = await execute(
-    `INSERT INTO blog_drafts (profile_id, sheet_id, title, payload)
-     SELECT id, ?, ?, ? FROM blog_profiles WHERE id = ? AND active = 1 AND pending_delete = 0`,
+    `INSERT INTO blog_drafts (profile_id, sheet_id, title, payload, status)
+     SELECT id, ?, ?, ?, 'pending' FROM blog_profiles WHERE id = ? AND active = 1 AND pending_delete = 0`,
     [sheetId, draft.title, JSON.stringify(draft), profileId],
   );
   return result.affectedRows ? result.insertId : null;
@@ -246,7 +254,12 @@ export async function listDrafts(requestedPage: number) {
   const total = Number(count?.total ?? 0);
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / size)));
   const items = await query(
-    `SELECT d.id, p.name AS profile, d.title, d.status, d.created_at AS createdAt
+    `SELECT d.id, p.name AS profile, d.title, d.status, d.created_at AS createdAt,
+            IF(d.status = 'queued',
+               (SELECT COUNT(*) FROM blog_drafts q
+                 WHERE q.profile_id = d.profile_id AND q.status = 'queued'
+                   AND (${TURN('q')}, q.id) <= (${TURN('d')}, d.id)),
+               NULL) AS turn
        FROM blog_drafts d LEFT JOIN blog_profiles p ON p.id = d.profile_id
       ORDER BY d.id DESC LIMIT ? OFFSET ?`,
     [size, (page - 1) * size],
@@ -291,7 +304,7 @@ export interface DraftEdit {
  *    코드가 계산해서 글자로 만들어 둔 것이다(`buildDraft`). 여기서 고칠 수 있게 하면
  *    확인을 거치지 않은 숫자가 블로그로 나간다 — 시세 글에서 그건 오타가 아니라 사고다.
  *
- * ⚠️ **'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 지금 편집기에 적고 있어서,
+ * ⚠️ **'승인 대기'·'작성 대기' 인 것만 고친다.** '입력 중' 은 작업기가 지금 편집기에 적고 있어서,
  *    고쳐 봐야 이미 집어간 자료에는 반영되지 않는다(`claim` 이 payload 를 통째로 들고 갔다).
  *    '편집기 입력 완료' 는 이미 네이버에 들어가 있으므로 여기서 고칠 것이 아니다.
  *
@@ -299,7 +312,7 @@ export interface DraftEdit {
  */
 export async function updateDraft(id: number, edit: DraftEdit) {
   const row = await queryOne<{ payload: unknown }>(
-    "SELECT payload FROM blog_drafts WHERE id = ? AND status = 'queued'",
+    "SELECT payload FROM blog_drafts WHERE id = ? AND status IN ('pending', 'queued')",
     [id],
   );
   if (!row) return false;
@@ -318,8 +331,25 @@ export async function updateDraft(id: number, edit: DraftEdit) {
   });
 
   const result = await execute(
-    "UPDATE blog_drafts SET title = ?, payload = ? WHERE id = ? AND status = 'queued'",
+    "UPDATE blog_drafts SET title = ?, payload = ? WHERE id = ? AND status IN ('pending', 'queued')",
     [edit.title, JSON.stringify(payload), id],
+  );
+  return result.affectedRows > 0;
+}
+
+/**
+ * 승인하거나('승인 대기' → '작성 대기') 승인을 거둔다.
+ *
+ * ⚠️ **'입력 중'·'편집기 입력 완료' 는 바꾸지 않는다.** 되돌리면 이미 네이버에 들어간 글을
+ *    작업기가 한 번 더 적는다.
+ * 다시 승인하면 승인 시각이 새로 찍혀 **맨 뒤로** 간다.
+ */
+export async function setApproved(id: number, approved: boolean) {
+  const result = await execute(
+    approved
+      ? "UPDATE blog_drafts SET status = 'queued', approved_at = NOW() WHERE id = ? AND status = 'pending'"
+      : "UPDATE blog_drafts SET status = 'pending', approved_at = NULL WHERE id = ? AND status = 'queued'",
+    [id],
   );
   return result.affectedRows > 0;
 }
@@ -336,7 +366,7 @@ export function claim(profileId: number) {
          JOIN blog_profiles p ON p.id = d.profile_id
         WHERE d.profile_id = ? AND p.active = 1 AND p.pending_delete = 0
           AND (d.status = 'queued' OR (d.status = 'writing' AND d.claimed_at < NOW() - INTERVAL 30 MINUTE))
-        ORDER BY d.id LIMIT 1 FOR UPDATE`,
+        ORDER BY ${TURN('d')}, d.id LIMIT 1 FOR UPDATE`,
       [profileId],
     );
     const row = rows[0];
