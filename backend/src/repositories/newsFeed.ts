@@ -147,6 +147,32 @@ export async function setStatus(id: number, status: NewsFeedStatus) {
 }
 
 /**
+ * 기사로 쓰지 않은 수집 항목을 한 번에 치운다.
+ *
+ * 하루 10~18건이 들어오는데 기사로 쓰는 건 두어 개다. 나머지가 '수집' 에 그대로 쌓여
+ * 157건이 된 적이 있다 — 목록은 120건에서 잘리므로 **새로 온 것이 뒤로 밀려 안 보인다.**
+ *
+ * ⚠️ **'숨김' 은 건드리지 않는다.** 그건 "나중에 볼 것" 이라고 사람이 따로 표시해 둔 것이다.
+ *    '작성됨' 도 당연히 빼고, 이미 '삭제' 인 것은 셈에 들어가지 않는다.
+ * ⚠️ 행은 남기고 상태만 '삭제' 로 둔다 — guid 가 UNIQUE 라 진짜 지우면 다음 수집 때
+ *    똑같은 게 다시 들어온다 (`setStatus` 주석 참고). 원문도 그 자리에서 비운다.
+ *
+ * `days` 는 "며칠 지난 것부터" 다. 0 이면 오늘 들어온 것만 남긴다.
+ *
+ * 세는 것과 치우는 것이 **같은 조건**을 쓰도록 한 함수에 뒀다. 따로 두면 화면이
+ * "12건을 치웁니다" 하고 묻고는 13건을 치우게 된다.
+ */
+export async function discardUnused(days: number, dryRun: boolean): Promise<number> {
+  const where = `status = '수집' AND published_at < CURDATE() - INTERVAL ? DAY`;
+  if (dryRun) {
+    const row = await queryOne<{ count: number }>(`SELECT COUNT(*) AS count FROM news_feed WHERE ${where}`, [days]);
+    return Number(row?.count ?? 0);
+  }
+  const result = await execute(`UPDATE news_feed SET status = '삭제', source_text = '' WHERE ${where}`, [days]);
+  return result.affectedRows;
+}
+
+/**
  * 오래된 수집 항목의 원문을 비운다.
  *
  * 원문은 기사를 쓸 때만 필요하다. 쌓이면 DB 만 커지므로 한 달 지난 건 비운다.

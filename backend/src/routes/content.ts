@@ -189,6 +189,24 @@ export default async function contentRoutes(app: FastifyInstance) {
     return reply.code(201).send({ article: await content.getNews(articleId), relevance: written.relevance });
   });
 
+  /**
+   * 기사로 쓰지 않은 수집 항목을 한 번에 치운다.
+   *
+   * `confirm` 없이 부르면 **세기만 한다.** 화면이 몇 건인지 먼저 묻고 누르게 하려는 것이다 —
+   * 한 번에 백 건이 넘게 움직이므로 숫자를 보여주지 않고 치우면 안 된다.
+   */
+  app.post('/admin/news/feed/discard-unused', { preHandler: requireAdmin }, async (request) => {
+    const { days, confirm } = parse(
+      z.object({
+        days: z.coerce.number().int().min(0).max(365).default(0),
+        confirm: z.boolean().default(false),
+      }),
+      request.body,
+    );
+    const count = await feed.discardUnused(days, !confirm);
+    return confirm ? { discarded: count } : { count };
+  });
+
   app.patch('/admin/news/feed/:id', { preHandler: requireAdmin }, async (request) => {
     const { id } = parse(idParam, request.params);
     const { status } = parse(z.object({ status: z.enum(['수집', '작성됨', '숨김', '삭제']) }), request.body);

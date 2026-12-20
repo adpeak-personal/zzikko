@@ -37,7 +37,9 @@ export function NewsFeed({
   aiReady: boolean;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<number | 'fetch' | null>(null);
+  const [busy, setBusy] = useState<number | 'fetch' | 'discard' | null>(null);
+  // 한 번에 치울 범위. 0 이면 오늘 들어온 것만 남긴다
+  const [discardDays, setDiscardDays] = useState(0);
   // 이미 기사로 만들었거나 숨긴 것은 접어 둔다. 밀린 걸 발행할 때 섞여 있으면 헷갈린다
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +126,43 @@ export function NewsFeed({
     }
   };
 
+  /**
+   * 기사로 쓰지 않은 소식을 한 번에 치운다.
+   *
+   * 하루 10~18건이 들어오는데 쓰는 건 두어 개라, 남은 것이 쌓여 새 소식을 덮는다.
+   *
+   * ⚠️ **몇 건인지 먼저 받아서 보여주고 묻는다.** 백 건이 넘게 움직일 수 있어서,
+   *    숫자 없이 누르게 하면 안 된다. 세는 조건과 치우는 조건은 서버에서 같은 함수다.
+   * ⚠️ 숨긴 것은 안 건드린다 — "나중에 볼 것" 이라고 따로 표시해 둔 것이다.
+   */
+  const discardUnused = async () => {
+    setError(null);
+    setNote(null);
+    setBusy('discard');
+    try {
+      const body = JSON.stringify({ days: discardDays });
+      const { count } = await apiFetch<{ count: number }>('/admin/news/feed/discard-unused', { method: 'POST', body });
+      if (count === 0) {
+        setNote('치울 소식이 없습니다.');
+        return;
+      }
+      const label = discardDays === 0 ? '오늘 것을 뺀' : `${discardDays}일 지난`;
+      if (!confirm(`${label} 소식 중 기사로 쓰지 않은 ${count}건을 치웁니다.
+
+숨긴 것은 그대로 둡니다. 다음 수집 때도 다시 들어오지 않습니다.`)) return;
+      const { discarded } = await apiFetch<{ discarded: number }>('/admin/news/feed/discard-unused', {
+        method: 'POST',
+        body: JSON.stringify({ days: discardDays, confirm: true }),
+      });
+      setNote(`${discarded}건을 치웠습니다.`);
+      router.refresh();
+    } catch (err) {
+      fail(err, '치우지 못했어요.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const href = (status?: NewsFeedStatus) =>
     status ? `/admin/news?feed=${encodeURIComponent(status)}` : '/admin/news';
 
@@ -206,11 +245,34 @@ export function NewsFeed({
             {sources.join(' · ')} 에서 받아옵니다. <b>고르는 건 직접</b> 하시고, 만든 기사는 초안으로 들어갑니다.
           </p>
         </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <label className="sr-only" htmlFor="discard-days">치울 범위</label>
+          <select
+            id="discard-days"
+            value={discardDays}
+            onChange={(event) => setDiscardDays(Number(event.target.value))}
+            disabled={busy !== null}
+            className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700 disabled:opacity-50"
+          >
+            <option value={0}>오늘 것 빼고</option>
+            <option value={3}>3일 지난 것</option>
+            <option value={7}>7일 지난 것</option>
+            <option value={14}>14일 지난 것</option>
+          </select>
+          <button
+            type="button"
+            onClick={discardUnused}
+            disabled={busy !== null}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:border-red-300 hover:text-red-700 disabled:opacity-50"
+          >
+            {busy === 'discard' ? '치우는 중…' : '사용 안 한 기사 치우기'}
+          </button>
+        </div>
         <button
           type="button"
           onClick={collect}
           disabled={busy !== null}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:border-gray-400 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-semibold text-gray-700 hover:border-gray-400 disabled:opacity-50"
         >
           <RefreshCw size={14} className={cn(busy === 'fetch' && 'animate-spin')} />
           {busy === 'fetch' ? '받는 중…' : '새 소식 받기'}
