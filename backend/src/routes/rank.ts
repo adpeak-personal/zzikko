@@ -33,9 +33,15 @@ export default async function rankRoutes(app:FastifyInstance) {
   app.addHook('preHandler',requireAdmin);
   app.get('/admin/rank',async (request,reply)=>{
     reply.header('Cache-Control','no-store');
-    const query=parse(z.object({changes:z.enum(['1']).optional()}),request.query);
-    const [items,targets]=await Promise.all([jobs.list(query.changes==='1'),jobs.listTargets()]);
+    const query=parse(z.object({changes:z.literal('1').optional(),targetsOnly:z.literal('1').optional()}),request.query);
+    const [items,targets]=await Promise.all([query.targetsOnly ? [] : jobs.list(query.changes==='1'),jobs.listTargets()]);
     return {items,targets};
+  });
+  app.get('/admin/rank/targets/:id/history',async (request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
+    const {device}=parse(z.object({device:z.enum(['PC','모바일'])}),request.query);
+    return {items:await jobs.listTargetChanges(id,device)};
   });
   app.patch('/admin/rank/targets/:id',async request=>{
     const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
@@ -48,9 +54,13 @@ export default async function rankRoutes(app:FastifyInstance) {
     return jobs.enqueue(url,keyword);
   });
   app.post('/admin/rank/runner/claim',async request=>{
-    const {deviceName}=parse(z.object({deviceName:z.string().trim().min(1).max(100).default('Galaxy S24')}),request.body ?? {});
-    const item=await jobs.claim(deviceName);
-    if (item && 'unavailableProfile' in item) throw badRequest('등록되지 않은 모바일 기기입니다.');
+    const {deviceName,rotateMobile,previousMobileProfile}=parse(z.object({
+      deviceName:z.string().trim().min(1).max(100).default('Galaxy S24'),
+      rotateMobile:z.boolean().default(false),
+      previousMobileProfile:z.string().trim().min(1).max(100).optional(),
+    }),request.body ?? {});
+    const item=await jobs.claim(deviceName,rotateMobile,previousMobileProfile);
+    if (item && 'unavailableProfile' in item) throw badRequest('사용 가능한 모바일 기기가 없습니다.');
     return {item};
   });
   app.post('/admin/rank/runner/:id/result',async request=>{

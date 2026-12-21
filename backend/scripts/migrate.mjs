@@ -527,6 +527,35 @@ const steps = [
     },
   },
   {
+    name: 'rank_targets — 완료 검사 횟수',
+    scope: 'rank',
+    check: async (conn) => {
+      if (!await hasColumn(conn, 'rank_targets', 'check_count')) return false;
+      const [rows] = await conn.query(`SELECT IS_NULLABLE AS nullable FROM information_schema.columns
+        WHERE table_schema=DATABASE() AND table_name='rank_targets' AND column_name='check_count'`);
+      return rows[0].nullable === 'NO';
+    },
+    run: async (conn) => {
+      if (!await hasColumn(conn, 'rank_targets', 'check_count')) {
+        await conn.query('ALTER TABLE rank_targets ADD COLUMN check_count INT UNSIGNED NULL');
+      }
+      await conn.query(`UPDATE rank_targets t SET t.check_count=(
+        SELECT COUNT(*) FROM rank_jobs j WHERE j.target_id=t.id AND j.finished_at IS NOT NULL
+          AND JSON_LENGTH(JSON_EXTRACT(j.report, '$.rows'))=2
+          AND JSON_UNQUOTE(JSON_EXTRACT(j.report, '$.error'))=''
+          AND JSON_UNQUOTE(JSON_EXTRACT(j.report, '$.rows[0].error'))=''
+          AND JSON_UNQUOTE(JSON_EXTRACT(j.report, '$.rows[1].error'))=''
+      ) + CASE WHEN JSON_LENGTH(JSON_EXTRACT(t.last_report, '$.rows'))=2
+          AND JSON_UNQUOTE(JSON_EXTRACT(t.last_report, '$.error'))=''
+          AND JSON_UNQUOTE(JSON_EXTRACT(t.last_report, '$.rows[0].error'))=''
+          AND JSON_UNQUOTE(JSON_EXTRACT(t.last_report, '$.rows[1].error'))=''
+          AND NOT EXISTS (SELECT 1 FROM rank_jobs j WHERE j.target_id=t.id AND j.finished_at=t.last_checked_at)
+        THEN 1 ELSE 0 END
+        WHERE t.check_count IS NULL`);
+      await conn.query('ALTER TABLE rank_targets MODIFY check_count INT UNSIGNED NOT NULL DEFAULT 0');
+    },
+  },
+  {
     name: 'rank_user_agents — 순위 검사 모바일 기기 50종',
     scope: 'rank',
     check: async (conn) => {

@@ -592,6 +592,7 @@ CREATE TABLE IF NOT EXISTS rank_targets (
   baseline JSON NULL,
   last_checked_at DATETIME NULL,
   last_report JSON NULL,
+  check_count INT UNSIGNED NOT NULL DEFAULT 0,
   INDEX rank_target_schedule (active, next_check_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- END rank_targets
