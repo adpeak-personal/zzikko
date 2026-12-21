@@ -458,6 +458,8 @@ export interface RankTarget {
   keyword:string;
   active:boolean|0|1;
   nextCheckAt:string|null;
+  lastCheckedAt:string|null;
+  report:RankReport|null;
   status:'waiting'|'running'|'done';
 }
 

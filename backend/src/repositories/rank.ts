@@ -13,10 +13,15 @@ export async function list(changesOnly:boolean) {
 
 export async function listTargets() {
   return query<RankTarget>(`SELECT t.id,t.url,t.keyword,t.active,t.next_check_at AS nextCheckAt,
-    CASE WHEN j.id IS NULL THEN 'waiting' WHEN j.finished_at IS NOT NULL THEN 'done'
-      WHEN j.lease_until>NOW() THEN 'running' ELSE 'waiting' END AS status
+    COALESCE(t.last_checked_at,h.finished_at) AS lastCheckedAt,
+    COALESCE(t.last_report,h.report) AS report,
+    CASE WHEN j.lease_until>NOW() THEN 'running'
+      WHEN j.id IS NOT NULL OR COALESCE(t.last_checked_at,h.finished_at) IS NULL OR t.next_check_at<=NOW() THEN 'waiting'
+      ELSE 'done' END AS status
     FROM rank_targets t
-    LEFT JOIN rank_jobs j ON j.id=(SELECT id FROM rank_jobs WHERE target_id=t.id ORDER BY id DESC LIMIT 1)
+    LEFT JOIN rank_jobs j ON j.id=(SELECT id FROM rank_jobs WHERE target_id=t.id AND finished_at IS NULL ORDER BY id DESC LIMIT 1)
+    LEFT JOIN rank_jobs h ON h.id=(SELECT id FROM rank_jobs WHERE target_id=t.id AND finished_at IS NOT NULL
+      AND t.last_checked_at IS NULL ORDER BY id DESC LIMIT 1)
     ORDER BY t.id`);
 }
 
@@ -85,8 +90,13 @@ export async function finish(id:number, token:string, report:RankReport) {
         }
         baseline[key]=after;
       }
-      await conn.execute('UPDATE rank_targets SET next_check_at=DATE_ADD(NOW(),INTERVAL 10 MINUTE), baseline=? WHERE id=?',
-        [JSON.stringify(baseline),job.targetId]);
+      await conn.execute(`UPDATE rank_targets SET next_check_at=DATE_ADD(NOW(),INTERVAL 10 MINUTE),
+        baseline=?, last_checked_at=NOW(), last_report=? WHERE id=?`,
+        [JSON.stringify(baseline),JSON.stringify(report),job.targetId]);
+      if (!report.changes.length) {
+        await conn.execute('DELETE FROM rank_jobs WHERE id=?',[id]);
+        return true;
+      }
     }
     await conn.execute('UPDATE rank_jobs SET report=?,finished_at=NOW(),lease_until=NULL WHERE id=?',[JSON.stringify(report),id]);
     return true;

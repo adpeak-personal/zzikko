@@ -513,6 +513,20 @@ const steps = [
     },
   },
   {
+    name: 'rank_targets — 최신 검사 결과를 대상 행에 저장',
+    scope: 'rank',
+    check: async (conn) => (await hasColumn(conn, 'rank_targets', 'last_checked_at'))
+      && (await hasColumn(conn, 'rank_targets', 'last_report')),
+    run: async (conn) => {
+      if (!await hasColumn(conn, 'rank_targets', 'last_checked_at')) {
+        await conn.query('ALTER TABLE rank_targets ADD COLUMN last_checked_at DATETIME NULL');
+      }
+      if (!await hasColumn(conn, 'rank_targets', 'last_report')) {
+        await conn.query('ALTER TABLE rank_targets ADD COLUMN last_report JSON NULL');
+      }
+    },
+  },
+  {
     name: 'rank_user_agents — 순위 검사 모바일 기기 50종',
     scope: 'rank',
     check: async (conn) => {

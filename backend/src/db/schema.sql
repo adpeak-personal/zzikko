@@ -590,6 +590,8 @@ CREATE TABLE IF NOT EXISTS rank_targets (
   active BOOLEAN NOT NULL DEFAULT TRUE,
   next_check_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
   baseline JSON NULL,
+  last_checked_at DATETIME NULL,
+  last_report JSON NULL,
   INDEX rank_target_schedule (active, next_check_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- END rank_targets
