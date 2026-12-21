@@ -26,6 +26,7 @@ const SITE_JSON_LD = {
       '@id': `${SITE_URL}/#website`,
       url: SITE_URL,
       name: SITE.name,
+      alternateName: SITE.alternateName,
       description: SITE.description,
       inLanguage: 'ko-KR',
       publisher: { '@id': `${SITE_URL}/#organization` },
@@ -39,8 +40,12 @@ const SITE_JSON_LD = {
       '@type': 'Organization',
       '@id': `${SITE_URL}/#organization`,
       name: SITE.name,
+      alternateName: SITE.alternateName,
+      description: SITE.description,
       url: SITE_URL,
       logo: { '@type': 'ImageObject', url: `${SITE_URL}${DEFAULT_OG_IMAGE.url}` },
+      // 계정이 없으면 칸 자체를 뺀다 — 빈 `sameAs` 는 알려 주는 게 없다
+      ...(SITE.profiles.length ? { sameAs: SITE.profiles } : {}),
     },
   ],
 };
