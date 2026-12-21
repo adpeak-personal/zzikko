@@ -443,8 +443,13 @@ export interface RunnerProfile {
 
 export interface RankReport {
   error: string;
-  rows: {device:'PC'|'모바일'; mode:'통합검색'|'더보기'; rank:string; count:number; link:string}[];
+  rows: RankRow[];
 }
+
+type RankRow = { device:'PC'|'모바일'; count:number; link:string } & (
+  | { mode:'통합검색'|'더보기'; rank:string }
+  | { page:number; position:number|null; error:string; mobileProfile?:string }
+);
 export interface RankJob {
   id:number; url:string; keyword:string; createdAt:string; finishedAt:string|null;
   status:'waiting'|'running'|'done'; report:RankReport|null;

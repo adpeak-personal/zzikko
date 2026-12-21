@@ -11,11 +11,13 @@
  * 처음 설치하는 사람은 schema.sql 만 보기 때문이다.
  */
 import mysql from 'mysql2/promise';
+import { readFile } from 'node:fs/promises';
 import { loadEnv } from './env.mjs';
 
 loadEnv();
 
 const confirmed = process.argv.includes('--yes');
+const rankOnly = process.argv.includes('--rank-only');
 
 const steps = [
   {
@@ -480,6 +482,7 @@ const steps = [
   },
   {
     name: 'rank_jobs — 네이버 순위 검사 대기열과 결과',
+    scope: 'rank',
     check: (c) => hasTable(c, 'rank_jobs'),
     sql: [
       `CREATE TABLE IF NOT EXISTS rank_jobs (
@@ -494,6 +497,21 @@ const steps = [
   INDEX rank_queue (finished_at, lease_until, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;`,
     ],
+  },
+  {
+    name: 'rank_user_agents — 순위 검사 모바일 기기 50종',
+    scope: 'rank',
+    check: async (conn) => {
+      if (!await hasTable(conn, 'rank_user_agents')) return false;
+      const [rows] = await conn.query('SELECT COUNT(*) AS count FROM rank_user_agents');
+      return Number(rows[0].count) >= 50;
+    },
+    run: async (conn) => {
+      const schema = await readFile(new URL('../src/db/schema.sql', import.meta.url), 'utf8');
+      const sql = schema.match(/-- BEGIN rank_user_agents\s+([\s\S]*?)\s+-- END rank_user_agents/)?.[1];
+      if (!sql) throw new Error('rank_user_agents 스키마를 찾을 수 없습니다.');
+      for (const statement of sql.split(/;\s*(?=INSERT IGNORE)/)) await conn.query(statement);
+    },
   },
 ];
 
@@ -569,6 +587,7 @@ async function main() {
   try {
     const pending = [];
     for (const step of steps) {
+      if (rankOnly && step.scope !== 'rank') continue;
       if (await step.check(conn)) console.log(`  이미 적용됨  ${step.name}`);
       else pending.push(step);
     }
@@ -582,7 +601,7 @@ async function main() {
     for (const step of pending) console.log(`  적용 필요    ${step.name}`);
 
     if (!confirmed) {
-      console.log('\n실제로 적용하려면: npm run db:migrate -- --yes');
+      console.log(`\n실제로 적용하려면: node scripts/migrate.mjs --yes${rankOnly ? ' --rank-only' : ''}`);
       return;
     }
 

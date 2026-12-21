@@ -35,6 +35,19 @@ npm run dev     # http://localhost:4050
 | `/admin` | 어드민 대시보드 (**인증 없음** — 배포 전 권한 검사 필요) |
 | `/admin/boards` | 게시판 이름·형식·말머리 관리 |
 | `/admin/news`, `/admin/specs` | IT 소식 기사 / 기종 사양 등록·수정·삭제 |
+| `/admin/rank` | 네이버 PC·모바일 검색의 페이지와 문서 순위 기록 |
+
+## 네이버 순위 검사
+
+`backend`에서 `node scripts/migrate.mjs --yes --rank-only`를 실행하면 검사 대기열과 모바일 기기 50종을 등록한다. PC 작업기에는 Chrome과 `py/blog_writer/requirements.txt`의 Playwright가 필요하다.
+
+운영진으로 로그인한 세션의 `zzikko_session` 값을 작업기 환경변수 `ZZIKKO_RANK_SESSION`에 설정하고, `py` 폴더에서 실행한다.
+
+```powershell
+blog_writer/.venv/Scripts/python.exe rank_runner.py --server http://localhost:4080
+```
+
+`/admin/rank`에 등록한 작업을 처리하고 결과를 저장한다. 모바일은 기본으로 DB에 등록된 Galaxy S24를 사용하고, `--device`로 다른 기기를 지정할 수 있다. `--once`를 붙이면 최대 한 건을 처리한다. 서버 연결 없이 한 건을 확인하려면 `--keyword "검색어" --url "글 주소"`를 사용한다.
 
 ## 게시판 구성 (대분류 → 소분류)
 

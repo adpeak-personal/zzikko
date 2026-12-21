@@ -13,16 +13,21 @@ export async function enqueue(url:string, keyword:string) {
   return { id:(await execute('INSERT INTO rank_jobs (url,keyword) VALUES (?,?)',[url,keyword])).insertId };
 }
 
-export function claim() {
+export function claim(deviceName:string) {
   return withTransaction(async conn => {
     const [jobs] = await conn.query<RowDataPacket[]>(`SELECT id,url,keyword FROM rank_jobs
       WHERE finished_at IS NULL AND (lease_until IS NULL OR lease_until<=NOW())
       ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`);
     const job=jobs[0];
     if (!job) return null;
+    const [profiles] = await conn.query<RowDataPacket[]>(`SELECT device_name AS name, user_agent AS userAgent,
+      viewport_width AS width, viewport_height AS height, device_scale_factor AS scale
+      FROM rank_user_agents WHERE device_name=?`,[deviceName]);
+    const mobileProfile = profiles[0];
+    if (!mobileProfile) return { unavailableProfile:true } as const;
     const token=randomUUID();
     await conn.execute('UPDATE rank_jobs SET claim_token=?, lease_until=DATE_ADD(NOW(),INTERVAL 15 MINUTE) WHERE id=?',[token,job.id]);
-    return {...job,token};
+    return {...job,token,mobileProfile};
   });
 }
 

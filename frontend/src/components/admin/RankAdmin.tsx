@@ -5,7 +5,7 @@ import { apiFetch } from '@/lib/api';
 import type { RankJob } from '@/lib/types';
 
 const base='/admin/rank';
-const columns=['PC 통합검색','PC 더보기','모바일 통합검색','모바일 더보기'];
+const columns=['PC','모바일'] as const;
 
 export default function RankAdmin(){
   const [jobs,setJobs]=useState<RankJob[]>([]);
@@ -52,18 +52,25 @@ export default function RankAdmin(){
         <thead className="bg-gray-50 text-gray-600"><tr>{['키워드 / URL','상태',...columns,''].map(c=><th className="p-3" key={c}>{c}</th>)}</tr></thead>
         <tbody>{jobs.map(j=><tr key={j.id} className="border-t border-gray-100 align-top">
           <td className="max-w-60 break-all p-3"><strong className="text-sm">{j.keyword}</strong><div className="my-1 text-gray-600">{j.url}</div>{j.finishedAt||j.createdAt}</td>
-          <td className="p-3"><span className="font-semibold">{j.status==='waiting'?'대기':j.status==='running'?'검사 중':j.report?.error?'오류':'완료'}</span>
+          <td className="p-3"><span className="font-semibold">{j.status==='waiting'?'대기':j.status==='running'?'검사 중':j.report?.error||j.report?.rows.some(r=>'error' in r && r.error)?'오류':'완료'}</span>
             {j.report?.error&&<p className="max-w-36 text-red-700">{j.report.error}</p>}</td>
           {columns.map(c=>{
-            const r=j.report?.rows.find(x=>x.device+' '+x.mode===c);
-            return <td className="p-3" key={c}>{r?<><strong>{r.rank}</strong><div className="mt-1 text-gray-500">{r.count}건 확인</div>
-              {/^https?:\/\//i.test(r.link)&&<a className="text-zz-700 underline" href={r.link} target="_blank" rel="noreferrer">노출 페이지</a>}</>:'—'}</td>;
+            const r=j.report?.rows.find(x=>x.device===c && 'page' in x);
+            if (!r || !('page' in r)) {
+              const legacy=j.report?.rows.some(x=>x.device===c && 'mode' in x);
+              return <td className="p-3" key={c}>{legacy?'재검사 필요':'—'}</td>;
+            }
+            const label=r.error?'확인 실패':r.position===null?`${r.page}페이지까지 미발견`:`${r.page}페이지 / ${r.position}번째`;
+            return <td className="p-3" key={c}><strong>{label}</strong>
+              {r.mobileProfile&&<div className="mt-1 text-gray-500">{r.mobileProfile}</div>}
+              {r.error&&<p className="max-w-48 text-red-700">{r.error}</p>}
+              {r.position!==null&&/^https?:\/\//i.test(r.link)&&<a className="mt-1 block text-zz-700 underline" href={r.link} target="_blank" rel="noreferrer">노출 페이지</a>}</td>;
           })}
           <td className="p-3">{j.status==='done'&&<button className="whitespace-nowrap text-zz-700" disabled={busy} onClick={()=>add(j.url,j.keyword)}>재검사</button>}</td>
         </tr>)}</tbody>
       </table>
       {!jobs.length&&<p className="p-8 text-center text-gray-500">{loaded?'첫 검사 대상을 등록하세요.':warning?'기록을 불러오지 못했습니다.':'조회 중…'}</p>}
     </div>
-    <p className="text-xs leading-6 text-gray-500">통합검색은 첫 화면의 웹문서 카드 순서입니다. 더보기는 2페이지부터 블로그와 카페를 포함한 누적 100위까지 확인합니다. 모바일은 Chrome 기기 에뮬레이션을 사용합니다.</p>
+    <p className="text-xs leading-6 text-gray-500">통합검색 첫 화면부터 최대 10페이지까지 확인합니다. 순위는 해당 페이지의 검색 문서 제목 순서입니다.</p>
   </div>;
 }

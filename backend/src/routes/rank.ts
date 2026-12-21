@@ -15,13 +15,18 @@ const target=z.object({
   keyword:z.string().trim().min(1).max(160),
 });
 const row=z.object({
-  device:z.enum(['PC','모바일']), mode:z.enum(['통합검색','더보기']),
-  rank:z.string().min(1).max(60), count:z.number().int().min(0).max(1000), link:z.string().max(8192)
-});
+  device:z.enum(['PC','모바일']),
+  mobileProfile:z.string().max(100).optional(),
+  page:z.number().int().min(1).max(50),
+  position:z.number().int().positive().nullable(),
+  count:z.number().int().min(0).max(10000),
+  link:z.string().max(8192),
+  error:z.string().max(200),
+}).refine(r=>r.position===null || (!r.error && r.position<=r.count));
 const result=z.object({
   token:z.uuid(),
-  report:z.object({rows:z.array(row).max(4),error:z.string().max(200)})
-    .refine(r=>(r.error || r.rows.length===4) && new Set(r.rows.map(x=>x.device+x.mode)).size===r.rows.length)
+  report:z.object({rows:z.array(row).max(2),error:z.string().max(200)})
+    .refine(r=>(r.error || r.rows.length===2) && new Set(r.rows.map(x=>x.device)).size===r.rows.length)
 });
 
 export default async function rankRoutes(app:FastifyInstance) {
@@ -34,7 +39,12 @@ export default async function rankRoutes(app:FastifyInstance) {
     const {url,keyword}=parse(target,request.body);
     return jobs.enqueue(url,keyword);
   });
-  app.post('/admin/rank/runner/claim',async ()=>({item:await jobs.claim()}));
+  app.post('/admin/rank/runner/claim',async request=>{
+    const {deviceName}=parse(z.object({deviceName:z.string().trim().min(1).max(100).default('Galaxy S24')}),request.body ?? {});
+    const item=await jobs.claim(deviceName);
+    if (item && 'unavailableProfile' in item) throw badRequest('등록되지 않은 모바일 기기입니다.');
+    return {item};
+  });
   app.post('/admin/rank/runner/:id/result',async request=>{
     const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
     const {token,report}=parse(result,request.body);
