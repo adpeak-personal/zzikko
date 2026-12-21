@@ -444,6 +444,21 @@ export interface RunnerProfile {
 export interface RankReport {
   error: string;
   rows: RankRow[];
+  changes?: {device:'PC'|'모바일'; mobileProfile?:string; before:RankPosition; after:RankPosition}[];
+}
+
+export interface RankPosition {
+  page:number|null;
+  position:number|null;
+}
+
+export interface RankTarget {
+  id:number;
+  url:string;
+  keyword:string;
+  active:boolean|0|1;
+  nextCheckAt:string|null;
+  status:'waiting'|'running'|'done';
 }
 
 type RankRow = { device:'PC'|'모바일'; count:number; link:string } & (

@@ -581,6 +581,19 @@ CREATE TABLE blog_profiles (
   UNIQUE KEY uq_blog_profiles_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- BEGIN rank_targets
+CREATE TABLE IF NOT EXISTS rank_targets (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  fingerprint CHAR(64) CHARACTER SET ascii NOT NULL UNIQUE,
+  url VARCHAR(2048) NOT NULL,
+  keyword VARCHAR(160) NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  next_check_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  baseline JSON NULL,
+  INDEX rank_target_schedule (active, next_check_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- END rank_targets
+
 CREATE TABLE IF NOT EXISTS rank_jobs (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   url VARCHAR(2048) NOT NULL,
@@ -590,6 +603,8 @@ CREATE TABLE IF NOT EXISTS rank_jobs (
   claim_token CHAR(36) NULL,
   finished_at DATETIME NULL,
   report JSON NULL,
+  target_id INT UNSIGNED NULL,
+  INDEX rank_job_target (target_id, id),
   INDEX rank_queue (finished_at, lease_until, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

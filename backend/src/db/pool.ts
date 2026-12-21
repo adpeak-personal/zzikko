@@ -48,9 +48,13 @@ export async function execute(sql: string, params: unknown[] = []): Promise<Resu
 }
 
 /** 여러 쿼리를 한 트랜잭션으로 묶는다 */
-export async function withTransaction<T>(run: (conn: Awaited<ReturnType<Pool['getConnection']>>) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(
+  run: (conn: Awaited<ReturnType<Pool['getConnection']>>) => Promise<T>,
+  isolation?: 'READ COMMITTED',
+): Promise<T> {
   const conn = await db().getConnection();
   try {
+    if (isolation) await conn.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await conn.beginTransaction();
     const result = await run(conn);
     await conn.commit();

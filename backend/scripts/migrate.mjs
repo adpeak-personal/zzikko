@@ -499,6 +499,20 @@ const steps = [
     ],
   },
   {
+    name: 'rank_targets — 네이버 순위 반복 검사',
+    scope: 'rank',
+    check: async (conn) => (await hasTable(conn, 'rank_targets')) && (await hasColumn(conn, 'rank_jobs', 'target_id')),
+    run: async (conn) => {
+      const schema = await readFile(new URL('../src/db/schema.sql', import.meta.url), 'utf8');
+      const sql = schema.match(/-- BEGIN rank_targets\s+([\s\S]*?)\s+-- END rank_targets/)?.[1];
+      if (!sql) throw new Error('rank_targets 스키마를 찾을 수 없습니다.');
+      await conn.query(sql);
+      if (!await hasColumn(conn, 'rank_jobs', 'target_id')) {
+        await conn.query('ALTER TABLE rank_jobs ADD COLUMN target_id INT UNSIGNED NULL, ADD INDEX rank_job_target (target_id, id)');
+      }
+    },
+  },
+  {
     name: 'rank_user_agents — 순위 검사 모바일 기기 50종',
     scope: 'rank',
     check: async (conn) => {

@@ -31,9 +31,17 @@ const result=z.object({
 
 export default async function rankRoutes(app:FastifyInstance) {
   app.addHook('preHandler',requireAdmin);
-  app.get('/admin/rank',async (_,reply)=>{
+  app.get('/admin/rank',async (request,reply)=>{
     reply.header('Cache-Control','no-store');
-    return {items:await jobs.list()};
+    const query=parse(z.object({changes:z.enum(['1']).optional()}),request.query);
+    const [items,targets]=await Promise.all([jobs.list(query.changes==='1'),jobs.listTargets()]);
+    return {items,targets};
+  });
+  app.patch('/admin/rank/targets/:id',async request=>{
+    const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
+    const {active}=parse(z.object({active:z.boolean()}),request.body);
+    if (!await jobs.setTracking(id,active)) throw badRequest('등록된 검사 대상이 아닙니다.');
+    return {ok:true};
   });
   app.post('/admin/rank',async request=>{
     const {url,keyword}=parse(target,request.body);
