@@ -54,15 +54,32 @@ export async function setTracking(id:number, active:boolean) {
 
 export function claim(deviceName:string, rotateMobile=false, previousMobileProfile?:string) {
   return withTransaction(async conn => {
-    const [jobs] = await conn.query<RowDataPacket[]>(`SELECT id,url,keyword,target_id AS targetId FROM rank_jobs
-      WHERE finished_at IS NULL AND (lease_until IS NULL OR lease_until<=NOW())
-      ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`);
+    // 배정 요청을 직렬화한다. 실제 검사 중에는 DB 잠금을 유지하지 않는다.
+    await conn.query('SELECT id FROM rank_targets ORDER BY id LIMIT 1 FOR UPDATE');
+    const [running] = await conn.query<RowDataPacket[]>(`SELECT id FROM rank_jobs
+      WHERE finished_at IS NULL AND lease_until>NOW() LIMIT 1`);
+    if (running.length) return null;
+
+    const [latest] = await conn.query<RowDataPacket[]>(`SELECT id,
+      last_checked_at > DATE_SUB(NOW(), INTERVAL 5 SECOND) AS cooling
+      FROM rank_targets WHERE last_checked_at IS NOT NULL
+      ORDER BY last_checked_at DESC,id DESC LIMIT 1`);
+    if (latest[0]?.cooling) return null;
+    const cursor = latest[0]?.id ?? 0;
+
+    // 만료된 작업은 기존 번호로 재배정한다. 일시중지한 대상은 제외한다.
+    const [jobs] = await conn.query<RowDataPacket[]>(`SELECT j.id,j.url,j.keyword,j.target_id AS targetId
+      FROM rank_jobs j LEFT JOIN rank_targets t ON t.id=j.target_id
+      WHERE j.finished_at IS NULL AND (j.lease_until IS NULL OR j.lease_until<=NOW())
+        AND (j.target_id IS NULL OR t.active=TRUE)
+      ORDER BY j.id LIMIT 1 FOR UPDATE SKIP LOCKED`);
     const existingJob=jobs[0];
     let target:RowDataPacket|undefined;
     if (!existingJob) {
+      // NULL은 배정 중이다. 이전 버전이 남긴 10분 예약 시각은 사용하지 않는다.
       const [targets] = await conn.query<RowDataPacket[]>(`SELECT id,url,keyword,last_report AS lastReport FROM rank_targets
-        WHERE active=TRUE AND next_check_at<=NOW()
-        ORDER BY next_check_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`);
+        WHERE active=TRUE AND next_check_at IS NOT NULL
+        ORDER BY (id<=?),id LIMIT 1 FOR UPDATE`,[cursor]);
       target=targets[0];
       if (!target) return null;
     } else if (rotateMobile && existingJob.targetId) {
@@ -127,7 +144,7 @@ export async function finish(id:number, token:string, report:RankReport) {
         }
         baseline[row.device]=after;
       }
-      await conn.execute(`UPDATE rank_targets SET next_check_at=DATE_ADD(NOW(),INTERVAL 10 MINUTE),
+      await conn.execute(`UPDATE rank_targets SET next_check_at=DATE_ADD(NOW(),INTERVAL 5 SECOND),
         baseline=?, last_checked_at=NOW(), last_report=?, check_count=COALESCE(check_count,0)+? WHERE id=?`,
         [JSON.stringify(baseline),JSON.stringify(report),Number(completedDevices===2),job.targetId]);
       if (!report.changes.length) {

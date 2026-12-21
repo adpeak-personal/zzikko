@@ -73,7 +73,7 @@ export default function RankAdmin(){
   }
   return <div className="space-y-5 text-sm">
     <div><h1 className="text-xl font-bold">네이버 순위</h1>
-      <p className="mt-2 text-gray-600">추적 중인 대상을 프로그램이 순서대로 검사합니다. 각 대상은 직전 검사 완료 10분 뒤부터 다시 검사할 수 있습니다.</p></div>
+      <p className="mt-2 text-gray-600">활성 키워드를 등록 순서대로 반복 검사합니다. 결과를 저장하고 5초 뒤에 다음 검사를 시작합니다.</p></div>
     <form className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-5"
       onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void add(String(data.get('url')),String(data.get('keyword')));}}>
       <label className="min-w-48 flex-1 font-medium">사이트 주소
