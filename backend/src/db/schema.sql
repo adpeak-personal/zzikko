@@ -533,7 +533,11 @@ CREATE TABLE IF NOT EXISTS nwork (
 CREATE TABLE blog_drafts (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   profile_id INT UNSIGNED NOT NULL,
-  sheet_id INT UNSIGNED NOT NULL,
+  -- 원고 종류. 종류별 틀은 backend/src/lib/blog/{sise,spec,usim}.ts
+  kind VARCHAR(12) NOT NULL DEFAULT 'sise' COMMENT 'sise / spec / usim',
+  -- 종류가 둘로 늘기 전에 쓰던 칸. 새 원고는 source_id 에 적는다
+  sheet_id INT UNSIGNED NULL,
+  source_id INT UNSIGNED NULL COMMENT 'sise: sise_sheets.id, spec: phone_specs.id, usim: 주제 번호',
   title VARCHAR(200) NOT NULL,
   payload JSON NOT NULL,
   -- pending 승인 대기 → queued 작성 대기(승인함) → writing 입력 중 → entered 편집기 입력 완료

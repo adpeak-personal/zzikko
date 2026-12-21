@@ -26,11 +26,19 @@ export default async function AdminBlogPage({ searchParams }: {
   );
   if (showDrafts) {
     type DraftProps = ComponentProps<typeof BlogDraftAdmin>;
-    const [sources, queue] = await Promise.all([
+    // 자료 목록은 **종류마다 다르다.** 여기서는 기본 종류(목록 첫 번째) 것만 받고,
+    // 종류를 바꾸면 화면이 다시 받아온다 (`BlogDraftAdmin.changeKind`).
+    const [kinds, sources, queue] = await Promise.all([
+      apiGet<{ items: DraftProps['kinds'] }>('/admin/blog/draft-kinds'),
       apiGet<{ items: DraftProps['sources'] }>('/admin/blog/draft-sources'),
       apiGet<DraftProps['queue']>('/admin/blog/drafts'),
     ]);
-    return <div className="space-y-5">{tabs}<BlogDraftAdmin profiles={items} sources={sources.items} queue={queue} /></div>;
+    return (
+      <div className="space-y-5">
+        {tabs}
+        <BlogDraftAdmin profiles={items} kinds={kinds.items} sources={sources.items} queue={queue} />
+      </div>
+    );
   }
 
   return (

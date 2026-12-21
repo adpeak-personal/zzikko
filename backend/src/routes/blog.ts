@@ -2,13 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, HttpError, notFound, parse } from '../lib/http.js';
 import { requireAdmin } from '../lib/auth.js';
-import { BLOG_SKINS, skinByNo, type BlogSkin } from '../lib/blog/skins.js';
+import { BLOG_SKINS, skinByNo } from '../lib/blog/skins.js';
+import { KIND_KEYS, kindByKey, kindList, type BlogKind } from '../lib/blog/kinds.js';
 import * as profiles from '../repositories/blogProfiles.js';
 import * as drafts from '../repositories/blogDrafts.js';
-import { findReportBySlug, getSheet } from '../repositories/sise.js';
-import { regionSlug } from '../lib/sise/write.js';
 import { aiReady, logUsage } from '../lib/anthropic.js';
-import { listSpecs } from '../repositories/content.js';
 
 /**
  * 블로그 작업 프로필 — 전부 운영진 전용.
@@ -76,62 +74,50 @@ export default async function blogRoutes(app: FastifyInstance) {
     }, '아이디나 비밀번호가 포함된 링크는 사용할 수 없습니다.'),
   })).max(10);
 
-  /**
-   * 표를 다시 그린다 — 대기열에 넣을 때 쓴다. 문단은 사람이 고친 걸 쓰므로 모델을 안 부른다.
-   *
-   * ⚠️ **양식을 꼭 넘겨야 한다.** 표 금액이 양식을 따르기 때문에, 빠뜨리면 사람이 읽은
-   *    초안은 "250,000원" 인데 대기열에 들어가는 표는 "25만 원" 이 된다.
-   */
-  const draftSource = async (id: number, skin?: BlogSkin) => {
-    const sheet = await getSheet(id);
-    if (!sheet) throw notFound('시세표');
-    if (!sheet.rows.length) throw badRequest('가격이 등록된 시세표를 선택해주세요.');
-    return drafts.buildDraft(sheet, await listSpecs(), skin);
-  };
+  /** 원고 종류 — 모르는 값이면 400. 기본은 성지 시세(종류 칸이 없던 때의 원고가 그것이다) */
+  const kindField = z.enum(KIND_KEYS as [BlogKind, ...BlogKind[]]).default('sise');
 
-  app.get('/admin/blog/draft-sources', async () => ({ items: await drafts.listSources() }));
+  /** 화면이 종류 고르는 칸을 그리는 데 쓴다 */
+  app.get('/admin/blog/draft-kinds', async () => ({ items: kindList() }));
+
+  /**
+   * 그 종류로 고를 수 있는 자료 목록 (시세표 · 기종 · 유심 주제).
+   * 종류마다 `{id, label}` 모양으로만 돌려주므로 화면은 종류별 자료를 몰라도 된다.
+   */
+  app.get('/admin/blog/draft-sources', async (request) => {
+    const { kind } = parse(z.object({ kind: kindField }), request.query);
+    return { kind, items: await kindByKey(kind).listSources() };
+  });
+
   /**
    * 초안 보기 — **표는 코드가, 문단은 그 블로그 양식으로 모델이** 쓴다.
    *
    * ⚠️ **모델을 부르는 길이라 돈이 든다**(건당 4원쯤, Haiku). 화면에서 '초안 만들기' 를
    *    누를 때만 불린다. 대기열에 넣을 때(`POST /admin/blog/drafts`)는 사람이 고친
-   *    문장을 쓰므로 `draftSource`(틀 문장)만 쓰고 모델을 다시 부르지 않는다.
+   *    문장을 쓰므로 틀 문장(`build`)으로 표만 다시 만들고 모델을 다시 부르지 않는다.
    * ⚠️ 프로필을 안 고르거나 `ANTHROPIC_API_KEY` 가 없으면 **틀 문장으로** 돌려준다 —
    *    이 기능만 못 쓰고 화면은 그대로 뜬다.
    */
   app.get('/admin/blog/draft-sources/:id', async (request) => {
     const { id } = parse(idParam, request.params);
-    const { profileId } = parse(
-      z.object({ profileId: z.coerce.number().int().positive().optional() }),
+    const { profileId, kind } = parse(
+      z.object({ profileId: z.coerce.number().int().positive().optional(), kind: kindField }),
       request.query,
     );
-
-    const sheet = await getSheet(id);
-    if (!sheet) throw notFound('시세표');
-    if (!sheet.rows.length) throw badRequest('가격이 등록된 시세표를 선택해주세요.');
-    const specs = await listSpecs();
+    const maker = kindByKey(kind);
 
     const profile = profileId ? await profiles.findProfile(profileId) : null;
     if (profileId && !profile) throw notFound('블로그 프로필');
     if (!profile || !aiReady()) {
       // 양식이 있으면 표 금액은 양식을 따른다 — 문단만 틀 문장이다
       const skin = profile ? skinByNo(profile.skin) : undefined;
-      return { ...drafts.buildDraft(sheet, specs, skin), skin: profile?.skin ?? 0, written: false };
+      return { ...(await maker.build(id, skin)), kind, skin: profile?.skin ?? 0, written: false };
     }
 
     const skin = skinByNo(profile.skin);
-    // 찍고에 이미 올린 그 지역 시세 글을 **재료로** 넘긴다(문장은 새로 쓰게 한다).
-    // 시세 글은 지역당 하나라, 밀린 시세표로 뒤늦게 쓸 때는 이미 갈아끼워져 있어
-    // 이 자료가 없을 수 있다 — 그래도 시세표만으로 원고는 나온다.
-    const report = await findReportBySlug(regionSlug(sheet.region));
-    const { usage, model, ...draft } = await drafts.writeDraft(
-      sheet,
-      specs,
-      skin,
-      report?.sections ?? null,
-    );
-    logUsage(app, `블로그 원고 · 양식 ${skin.no}`, model, usage);
-    return { ...draft, skin: skin.no, written: true };
+    const { usage, model, ...draft } = await maker.write(id, skin);
+    logUsage(app, `블로그 원고 · ${maker.name} · 양식 ${skin.no}`, model, usage);
+    return { ...draft, kind, skin: skin.no, written: true };
   });
   app.get('/admin/blog/drafts', async (request) => {
     const { page } = parse(z.object({ page: z.coerce.number().int().positive().default(1) }), request.query);
@@ -145,7 +131,7 @@ export default async function blogRoutes(app: FastifyInstance) {
   });
   /**
    * 대기열 원고의 **문단만** 고친다. 표는 손대지 않는다 —
-   * 숫자는 시세표를 올릴 때 사람이 확인한 것이다 (`updateDraft` 주석 참고).
+   * 숫자는 자료를 올릴 때 사람이 확인한 것이다 (`updateDraft` 주석 참고).
    */
   app.patch('/admin/blog/drafts/:id', async (request) => {
     const { id } = parse(idParam, request.params);
@@ -156,7 +142,8 @@ export default async function blogRoutes(app: FastifyInstance) {
       middle: paragraph.optional(),
       outro: paragraph,
       morePriceTexts: z.array(paragraph).max(3).optional(),
-      detailTexts: z.tuple([paragraph, paragraph]).optional(),
+      // 종류마다 칸 수가 다를 수 있어 길이를 박지 않는다 (지금은 셋 다 2개)
+      detailTexts: z.array(paragraph).max(4).optional(),
       links: draftLinks.optional(),
     }), request.body);
     if (!(await drafts.updateDraft(id, edit))) {
@@ -178,29 +165,42 @@ export default async function blogRoutes(app: FastifyInstance) {
     if (!(await drafts.deleteDraft(id))) throw new HttpError(409, '입력 중인 원고는 삭제할 수 없습니다.');
     return { ok: true };
   });
+  /**
+   * 고친 문단으로 원고를 **대기열에 넣는다.**
+   *
+   * ⚠️ 표는 여기서 **다시 그린다**(`build`). 화면이 보낸 표를 그대로 받으면 사람이 아닌
+   *    브라우저가 숫자를 정하게 된다. 그래서 자료에서 다시 계산하고 문단만 덮어쓴다.
+   * ⚠️ **양식을 꼭 넘긴다.** 표 금액이 양식을 따르기 때문에, 빠뜨리면 사람이 읽은 초안은
+   *    "250,000원" 인데 대기열에 들어가는 표는 "25만 원" 이 된다.
+   */
   app.post('/admin/blog/drafts', async (request, reply) => {
     const paragraph = z.string().trim().min(1).max(2000);
-    const { profileId, sheetId, title, intro, middle, outro, morePriceTexts, detailTexts, links } = parse(z.object({
-      profileId: z.number().int().positive(),
-      sheetId: z.number().int().positive(),
-      title: z.string().trim().min(1).max(200),
-      intro: z.string().trim().min(1).max(6000),
-      middle: z.string().trim().min(1).max(6000).optional(),
-      outro: z.string().trim().min(1).max(6000),
-      morePriceTexts: z.array(paragraph).max(3).optional(),
-      detailTexts: z.tuple([paragraph, paragraph]).optional(),
-      links: draftLinks.default([]),
-    }), request.body);
+    const { profileId, kind, sourceId, title, intro, middle, outro, morePriceTexts, detailTexts, links } =
+      parse(z.object({
+        profileId: z.number().int().positive(),
+        kind: kindField,
+        sourceId: z.number().int().positive(),
+        title: z.string().trim().min(1).max(200),
+        intro: z.string().trim().min(1).max(6000),
+        middle: z.string().trim().min(1).max(6000).optional(),
+        outro: z.string().trim().min(1).max(6000),
+        morePriceTexts: z.array(paragraph).max(3).optional(),
+        detailTexts: z.array(paragraph).max(4).optional(),
+        links: draftLinks.default([]),
+      }), request.body);
     const profile = await profiles.findProfile(profileId);
     if (!profile) throw notFound('블로그 프로필');
-    const source = await draftSource(sheetId, skinByNo(profile.skin));
+    const source = await kindByKey(kind).build(sourceId, skinByNo(profile.skin));
     if (morePriceTexts && morePriceTexts.length !== source.morePrices.length) {
-      throw badRequest('시세표가 변경됐습니다. 초안을 다시 만들어주세요.');
+      throw badRequest('자료가 변경됐습니다. 초안을 다시 만들어주세요.');
     }
-    const id = await drafts.enqueue(profileId, sheetId, {
-      ...source, title, intro, middle: middle ?? source.middle, outro, links,
-      morePrices: source.morePrices.map((item, i) => ({ ...item, text: morePriceTexts?.[i] ?? item.text })),
-      details: source.details.map((item, i) => ({ ...item, text: detailTexts?.[i] ?? item.text })),
+    const id = await drafts.enqueue({
+      profileId, kind, sourceId,
+      draft: {
+        ...source, title, intro, middle: middle ?? source.middle, outro, links,
+        morePrices: source.morePrices.map((item, i) => ({ ...item, text: morePriceTexts?.[i] ?? item.text })),
+        details: source.details.map((item, i) => ({ ...item, text: detailTexts?.[i] ?? item.text })),
+      },
     });
     if (!id) throw badRequest('사용 중인 블로그 프로필을 선택해주세요.');
     return reply.code(201).send({ id });

@@ -5,7 +5,13 @@ import { X } from 'lucide-react';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { BlogProfile } from '@/lib/types';
 
-interface Source { id: number; region: string; datedOn: string }
+/**
+ * 원고 종류. 백엔드 `lib/blog/kinds.ts` 가 목록을 내려주므로 **여기에 이름을 박지 않는다** —
+ * 종류를 더할 때 화면을 같이 고쳐야 하는 자리를 만들지 않기 위해서다.
+ */
+interface Kind { key: string; name: string; sourceLabel: string }
+/** 그 종류로 고를 수 있는 자료 한 줄 (시세표 · 기종 · 유심 주제). 종류마다 뜻이 다르다 */
+interface Source { id: number; label: string }
 interface Card { title: string; source: string; columns: string[]; rows: string[][] }
 interface Section { text: string; card: Card }
 /** `title` 이 비면 주소를 그대로 적고, 있으면 그 글자에 링크를 건다 */
@@ -18,7 +24,8 @@ interface Draft {
   middle: string;
   outro: string;
   card: Card;
-  comparison: Card;
+  /** 없는 종류·자료도 있다. 빈 표를 그리면 안 되므로 `null` 로 온다 */
+  comparison: Card | null;
   morePrices: Section[];
   details: Section[];
   links: SourceLink[];
@@ -27,7 +34,7 @@ interface Draft {
   /** 모델이 써준 문장인가 — false 면 틀 문장이다 */
   written: boolean;
 }
-interface QueueItem { id: number; profile: string | null; title: string; status: keyof typeof STATUS; createdAt: string;
+interface QueueItem { id: number; kind: string; profile: string | null; title: string; status: keyof typeof STATUS; createdAt: string;
   /** 그 프로필에서 몇 번째로 작성되나. '작성 대기' 일 때만 있다 */
   turn: number | null }
 interface QueuedDraft extends QueueItem { skin: number | null; payload: Draft }
@@ -72,7 +79,8 @@ function toEdit(title: string, slots: Slot[], texts: Record<string, string>, lin
     links,
     ...(middle ? { middle } : {}),
     ...(pick('more-').length ? { morePriceTexts: pick('more-') } : {}),
-    ...(details.length === 2 ? { detailTexts: details as [string, string] } : {}),
+    // 종류마다 칸 수가 다를 수 있다 — 길이를 박지 않고 있는 만큼 보낸다
+    ...(details.length ? { detailTexts: details } : {}),
   };
 }
 
@@ -177,7 +185,7 @@ function DraftPreview({ item, notice, onClose, onSaved }: {
           {notice && <p role="status" className="mb-3 rounded-lg bg-zz-50 px-3 py-2 text-sm">{notice}</p>}
           <p className="text-xs text-gray-600">
             아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
-            {canEdit ? ' 표의 숫자는 시세표에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
+            {canEdit ? ' 표의 숫자는 자료에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
           </p>
           <div className="mt-4 space-y-4">
             {slots.map((slot) => (
@@ -283,13 +291,18 @@ function CardPreview({ card }: { card: Card }) {
   );
 }
 
-export function BlogDraftAdmin({ profiles, sources, queue }: {
+export function BlogDraftAdmin({ profiles, kinds, sources, queue }: {
   profiles: BlogProfile[];
+  /** 백엔드가 내려주는 원고 종류 목록. 첫 번째가 기본값이다 */
+  kinds: Kind[];
+  /** 기본 종류(목록의 첫 번째)의 자료. 종류를 바꾸면 다시 받아온다 */
   sources: Source[];
   queue: QueuePage;
 }) {
   const [history, setHistory] = useState(queue);
-  const [sheetId, setSheetId] = useState('');
+  const [kind, setKind] = useState(kinds[0]?.key ?? 'sise');
+  const [sourceList, setSourceList] = useState(sources);
+  const [sourceId, setSourceId] = useState('');
   const [profileId, setProfileId] = useState('');
   const [links, setLinks] = useState<SourceLink[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -311,6 +324,19 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
 
   async function openPreview(item: QueueItem) {
     setPreview(await apiFetch<QueuedDraft>(`${BASE}/drafts/${item.id}`));
+  }
+
+  /**
+   * 종류를 바꾸면 **고를 자료가 통째로 달라진다** (시세표 → 기종 → 유심 주제).
+   * 골라 둔 자료와 만들어 둔 초안은 다른 종류의 것이라 같이 비운다.
+   */
+  async function changeKind(next: string) {
+    setKind(next);
+    setSourceId('');
+    setDraft(null);
+    setSourceList([]);
+    const { items } = await apiFetch<{ items: Source[] }>(`${BASE}/draft-sources?kind=${next}`);
+    setSourceList(items);
   }
 
   async function loadPage(page: number) {
@@ -344,12 +370,12 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
     // 링크를 잘못 적었으면 초안(유료)을 만들기 전에 멈춘다
     const sourceLinks = cleanLinks(links);
     const current = draft
-      ?? await apiFetch<Draft>(`${BASE}/draft-sources/${sheetId}?profileId=${profileId}`);
+      ?? await apiFetch<Draft>(`${BASE}/draft-sources/${sourceId}?kind=${kind}&profileId=${profileId}`);
     setDraft(current);
     const { id } = await apiFetch<{ id: number }>(`${BASE}/drafts`, {
       method: 'POST',
       body: JSON.stringify({
-        profileId: Number(profileId), sheetId: Number(sheetId),
+        profileId: Number(profileId), kind, sourceId: Number(sourceId),
         title: current.title, intro: current.intro, middle: current.middle || undefined, outro: current.outro,
         morePriceTexts: current.morePrices.map((item) => item.text),
         detailTexts: current.details.map((item) => item.text),
@@ -367,15 +393,23 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
   }
 
   const lastPage = Math.max(1, Math.ceil(history.total / history.size));
+  const current = kinds.find((item) => item.key === kind);
+  /** 목록에 종류를 적는다. 모르는 키(옛 원고)는 그냥 키를 보여 준다 */
+  const kindName = (key: string) => kinds.find((item) => item.key === key)?.name ?? key;
 
   return (
     <section className="space-y-5 rounded-xl border border-gray-200 bg-white p-4">
-      <h2 className="text-lg font-bold">휴대폰 성지 원고</h2>
+      <h2 className="text-lg font-bold">블로그 원고</h2>
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">지역 · 기준일
-          <select className={field} value={sheetId} onChange={(e) => { setSheetId(e.target.value); setDraft(null); }}>
-            <option value="">시세표 선택</option>
-            {sources.map((item) => <option key={item.id} value={item.id}>{item.region} · {item.datedOn} (#{item.id})</option>)}
+        <label className="text-sm">글 종류
+          <select className={field} value={kind} onChange={(e) => void request(() => changeKind(e.target.value))}>
+            {kinds.map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">{current?.sourceLabel ?? '자료'}
+          <select className={field} value={sourceId} onChange={(e) => { setSourceId(e.target.value); setDraft(null); }}>
+            <option value="">{sourceList.length ? '선택' : '고를 자료가 없어요'}</option>
+            {sourceList.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
         <label className="text-sm">대상 블로그
@@ -387,7 +421,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           </select>
         </label>
         <div className="sm:col-span-2"><LinkEditor links={links} onChange={setLinks} /></div>
-        <button type="button" className={button} disabled={!sheetId || !profileId || busy} onClick={() => void request(createDraft)}>
+        <button type="button" className={button} disabled={!sourceId || !profileId || busy} onClick={() => void request(createDraft)}>
           {busy ? '처리 중…' : draft ? '만든 초안 다시 저장' : '초안 만들기'}
         </button>
       </fieldset>
@@ -405,7 +439,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="bg-gray-50 text-gray-700">
               <tr>
-                {['제목', '프로필', '상태', '작성일', '보기', '삭제'].map((heading) => (
+                {['제목', '종류', '프로필', '상태', '작성일', '보기', '삭제'].map((heading) => (
                   <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{heading}</th>
                 ))}
               </tr>
@@ -414,6 +448,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
               {history.items.map((item) => (
                 <tr key={item.id}>
                   <td className="px-3 py-2 font-medium">{item.title}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{kindName(item.kind)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{item.profile ?? '삭제된 프로필'}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {item.status === 'pending' || item.status === 'queued' ? (
@@ -450,7 +485,7 @@ export function BlogDraftAdmin({ profiles, sources, queue }: {
                 </tr>
               ))}
               {history.items.length === 0 && (
-                <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-600">등록된 원고가 없어요.</td></tr>
+                <tr><td colSpan={7} className="px-3 py-6 text-center text-gray-600">등록된 원고가 없어요.</td></tr>
               )}
             </tbody>
           </table>

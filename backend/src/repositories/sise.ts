@@ -70,6 +70,32 @@ export async function getSheet(id: number): Promise<SiseSheet | null> {
   return row ? toSheet(row) : null;
 }
 
+/** 블로그 원고에서 고를 시세표 목록 — 최신 순. 행(rows_json)은 무거우니 끌고 오지 않는다 */
+export function listSheetSources() {
+  return query<{ id: number; region: string; datedOn: string }>(
+    'SELECT id, region, dated_on AS datedOn FROM sise_sheets ORDER BY dated_on DESC, id DESC',
+  );
+}
+
+/**
+ * **지역마다 가장 최근 시세표 한 장씩.** 기종 원고(`lib/blog/spec.ts`)가 한 기종의
+ * 지역별 성지 시세를 모으는 데 쓴다.
+ *
+ * ⚠️ `withinDays` 로 오래된 것을 잘라낸다. 두 달 전 시세를 "지금 성지 가격" 이라고
+ *    글에 적으면 그건 틀린 숫자다 — 그 지역을 빼는 편이 낫다.
+ */
+export async function listLatestSheets(withinDays: number): Promise<SiseSheet[]> {
+  const rows = await query<SheetRow>(
+    `SELECT * FROM sise_sheets s
+      WHERE s.id = (SELECT s2.id FROM sise_sheets s2 WHERE s2.region = s.region
+                     ORDER BY s2.dated_on DESC, s2.id DESC LIMIT 1)
+        AND s.dated_on >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
+      ORDER BY s.dated_on DESC, s.region`,
+    [withinDays],
+  );
+  return rows.map(toSheet);
+}
+
 /**
  * 같은 지역의 직전 시세표. 비교 대상이 된다.
  *

@@ -570,6 +570,23 @@ const steps = [
       for (const statement of sql.split(/;\s*(?=INSERT IGNORE)/)) await conn.query(statement);
     },
   },
+  {
+    name: 'blog_drafts.kind / source_id — 원고 종류 (성지 시세 · 기종 · 유심)',
+    // 원고 종류가 셋으로 늘었다. 기종은 phone_specs.id, 유심은 주제 번호를 자료로 쓰므로
+    // 시세표 번호(sheet_id)만으로는 어디서 온 원고인지 적을 수 없다.
+    // sheet_id 는 이미 쌓인 원고의 기록이라 지우지 않고 NULL 을 허용만 한다.
+    check: (c) => hasColumn(c, 'blog_drafts', 'kind'),
+    sql: [
+      `ALTER TABLE blog_drafts
+         ADD COLUMN kind VARCHAR(12) NOT NULL DEFAULT 'sise'
+             COMMENT '원고 종류 (sise/spec/usim)' AFTER profile_id,
+         ADD COLUMN source_id INT UNSIGNED NULL
+             COMMENT '종류별 자료 번호 — sise: sise_sheets.id, spec: phone_specs.id, usim: 주제 번호' AFTER sheet_id,
+         MODIFY COLUMN sheet_id INT UNSIGNED NULL`,
+      // 이미 든 원고는 전부 성지 시세다 — 자료 번호를 옛 칸에서 옮겨 적는다
+      `UPDATE blog_drafts SET source_id = sheet_id WHERE source_id IS NULL AND sheet_id IS NOT NULL`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */
