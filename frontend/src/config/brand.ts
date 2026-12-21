@@ -1,7 +1,7 @@
 /** 서비스 기본 정보 */
 export const SITE = {
   name: '찍고',
-  tagline: '우리 동네 성지, 이웃에게 묻고 찍고',
+  tagline: '알뜰폰, 휴대폰, 인터넷 생활 기반 초특가 플랫폼',
   /**
    * 검색 결과·카톡 미리보기·RSS 에 그대로 나가는 한 줄. 화면에는 안 쓴다.
    *
@@ -14,3 +14,9 @@ export const SITE = {
   color: '#fa6038',
   memberCount: 48213,
 };
+
+/**
+ * 홈 제목 · og:title · og 이미지 대체글이 **함께 쓰는 한 줄.**
+ * 세 군데에 따로 적어 두었더니 문구를 바꿀 때 한 곳이 남았다 — 여기서 한 번만 만든다.
+ */
+export const SITE_TITLE = `${SITE.name} | ${SITE.tagline}`;

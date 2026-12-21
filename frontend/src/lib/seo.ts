@@ -1,4 +1,4 @@
-import { SITE } from '@/config/brand';
+import { SITE, SITE_TITLE } from '@/config/brand';
 
 /** 공개 주소 앞머리. 사이트맵·canonical·구조화 데이터가 전부 이걸 쓴다. */
 export const SITE_URL = process.env.SITE_URL ?? 'https://zzikko.co.kr';
@@ -11,7 +11,7 @@ export const DEFAULT_OG_IMAGE = {
   url: '/og.png',
   width: 1200,
   height: 630,
-  alt: `${SITE.name} — ${SITE.tagline}`,
+  alt: SITE_TITLE,
 };
 
 /**

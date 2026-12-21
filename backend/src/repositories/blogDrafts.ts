@@ -95,6 +95,26 @@ function pickSpec(featured: ModelRef | undefined, specs: PhoneSpec[]) {
   return { name: featured ? modelName(featured) : '후보 기종', rows };
 }
 
+/**
+ * 문장마다 줄을 바꾼다. 미리보기(`split('\n')`)와 작업기(`splitlines()`) 둘 다
+ * **줄 하나를 문단 하나로** 읽으므로, 여기서 끊어 두면 네이버에도 같은 모양으로 들어간다.
+ * 줄마다 따로 끊으므로 이미 바뀐 글에 또 걸어도 결과가 같다.
+ *
+ * ⚠️ **마침표 앞이 숫자면 끊지 않는다** — `2026. 12. 20.` 같은 날짜가 세 줄로 갈라진다.
+ * ⚠️ **사람이 '고치기' 에서 적은 글에는 걸지 않는다**(`updateDraft`). 거기서 두 문장을
+ *    한 줄에 붙여 두었다면 그렇게 두려는 것이다 — 저장할 때마다 다시 끊으면 손댈 수가 없다.
+ */
+export function sentenceLines(text: string) {
+  return text
+    .split('\n')
+    .map((line) => line.trim().replace(/(?<![0-9])([.!?])\s+(?=\S)/g, '$1\n'))
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** 모델이 쓴 문단은 줄을 바꿔서, 못 쓴 칸은 틀 문장(이미 바뀐 것)으로 */
+const pickText = (written: string, fallback: string) => (written ? sentenceLines(written) : fallback);
+
 export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: BlogSkin) {
   const { prices, featured, conditions } = pickFeatured(sheet);
   const label = (price: number) => priceLabel(price, skin);
@@ -142,7 +162,7 @@ export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: Blo
       rows: [['할부원금', '계약서에 적히는 단말기 금액'], ['요금제와 부가서비스', '월 비용과 필수 유지 기간'], ['추가 조건', '카드 실적·결합 적용 여부'], ['번호이동', '기존 약정 위약금 별도 확인']],
     },
   };
-  return {
+  const draft = {
     title: `${sheet.region} 휴대폰 성지 시세 정리 (${sheet.datedOn})`,
     intro: `${sheet.region}에서 휴대폰을 바꿀 때 참고할 수 있도록 ${sheet.datedOn} 기준 찍고 시세표를 정리했어요. 아래 표에는 등록된 조건 중 기종·용량별로 가격이 가장 낮은 조건을 골랐어요. 쓰고 있는 통신사를 그대로 유지할 계획이라면 가입 유형을 먼저 확인해보세요.`,
     middle,
@@ -165,6 +185,15 @@ export function buildDraft(sheet: SiseSheet, specs: PhoneSpec[] = [], skin?: Blo
      * 화면이나 작업기는 안 본다. 표를 나누는 규칙이 여기 하나뿐이어야 하므로 여기서 낸다.
      */
     priceTables: priceCards.map((card) => [...new Set(card.rows.map(([name]) => name ?? ''))]),
+  };
+  // 틀 문장도 모델이 쓴 글과 같은 모양으로 나가야 한다 — 문단을 문장마다 끊는다
+  return {
+    ...draft,
+    intro: sentenceLines(draft.intro),
+    middle: sentenceLines(draft.middle),
+    outro: sentenceLines(draft.outro),
+    morePrices: draft.morePrices.map((item) => ({ ...item, text: sentenceLines(item.text) })),
+    details: draft.details.map((item) => ({ ...item, text: sentenceLines(item.text) })),
   };
 }
 
@@ -215,16 +244,16 @@ export async function writeDraft(
   return {
     ...base,
     title: written.title,
-    intro: written.intro || base.intro,
-    middle: written.comparison || base.middle,
-    outro: written.outro || base.outro,
+    intro: pickText(written.intro, base.intro),
+    middle: pickText(written.comparison, base.middle),
+    outro: pickText(written.outro, base.outro),
     morePrices: base.morePrices.map((item, index) => ({
       ...item,
-      text: written.priceNotes[index] || item.text,
+      text: pickText(written.priceNotes[index] ?? '', item.text),
     })),
     details: base.details.map((item, index) => ({
       ...item,
-      text: [written.device, written.checklist][index] || item.text,
+      text: pickText([written.device, written.checklist][index] ?? '', item.text),
     })),
     usage: written.usage,
     model: written.model,

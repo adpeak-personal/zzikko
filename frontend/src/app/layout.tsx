@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SITE } from '@/config/brand';
+import { SITE, SITE_TITLE } from '@/config/brand';
 import { DEFAULT_OG_IMAGE, SITE_URL } from '@/lib/seo';
 import './globals.css';
 
@@ -9,13 +9,13 @@ import './globals.css';
  */
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: `${SITE.name} — ${SITE.tagline}`, template: `%s | ${SITE.name}` },
+  title: { default: SITE_TITLE, template: `%s | ${SITE.name}` },
   description: SITE.description,
   openGraph: {
     type: 'website',
     siteName: SITE.name,
     locale: 'ko_KR',
-    title: `${SITE.name} — ${SITE.tagline}`,
+    title: SITE_TITLE,
     description: SITE.description,
     images: [DEFAULT_OG_IMAGE],
   },
