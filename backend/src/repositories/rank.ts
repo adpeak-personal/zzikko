@@ -1,12 +1,8 @@
+import { badRequest } from '../lib/http.js';
 import { createHash, randomUUID } from 'node:crypto';
-import type { ResultSetHeader, RowDataPacket } from 'mysql2';
+import type { RowDataPacket } from 'mysql2';
 import { execute, query, withTransaction } from '../db/pool.js';
 import type { RankJob, RankReport, RankTarget, RankPosition } from '../types.js';
-
-function mobileName(report:RankReport|null|undefined) {
-  const row=report?.rows.find(item=>item.device==='모바일' && 'page' in item);
-  return row && 'page' in row ? row.mobileProfile : undefined;
-}
 
 export async function list(changesOnly:boolean) {
   return query<RankJob>(`SELECT id,url,keyword,created_at AS createdAt,finished_at AS finishedAt,report,
@@ -16,8 +12,8 @@ export async function list(changesOnly:boolean) {
     ORDER BY id DESC LIMIT 200`);
 }
 
-export async function listTargets() {
-  return query<RankTarget>(`SELECT t.id,t.url,t.keyword,t.active,t.next_check_at AS nextCheckAt,
+async function listTargets(conn:Conn) {
+  const [targets]=await conn.query<RowDataPacket[]>(`SELECT t.id,t.url,t.keyword,t.active,t.next_check_at AS nextCheckAt,
     t.check_count AS checkCount,
     COALESCE(t.last_checked_at,h.finished_at) AS lastCheckedAt,
     COALESCE(t.last_report,h.report) AS report,
@@ -29,6 +25,7 @@ export async function listTargets() {
     LEFT JOIN rank_jobs h ON h.id=(SELECT id FROM rank_jobs WHERE target_id=t.id AND finished_at IS NOT NULL
       AND t.last_checked_at IS NULL ORDER BY id DESC LIMIT 1)
     ORDER BY t.id`);
+  return targets as RankTarget[];
 }
 
 export async function listTargetChanges(id:number, device:'PC'|'모바일') {
@@ -52,67 +49,152 @@ export async function setTracking(id:number, active:boolean) {
   return result.affectedRows===1;
 }
 
-export function claim(deviceName:string, rotateMobile=false, previousMobileProfile?:string) {
-  return withTransaction(async conn => {
-    // 배정 요청을 직렬화한다. 실제 검사 중에는 DB 잠금을 유지하지 않는다.
-    await conn.query('SELECT id FROM rank_targets ORDER BY id LIMIT 1 FOR UPDATE');
-    const [running] = await conn.query<RowDataPacket[]>(`SELECT id FROM rank_jobs
-      WHERE finished_at IS NULL AND lease_until>NOW() LIMIT 1`);
-    if (running.length) return null;
+type Conn = import('mysql2/promise').PoolConnection;
+type Device = 'PC'|'모바일';
 
-    const [latest] = await conn.query<RowDataPacket[]>(`SELECT id,
-      last_checked_at > DATE_SUB(NOW(), INTERVAL 5 SECOND) AS cooling
-      FROM rank_targets WHERE last_checked_at IS NOT NULL
-      ORDER BY last_checked_at DESC,id DESC LIMIT 1`);
-    if (latest[0]?.cooling) return null;
-    const cursor = latest[0]?.id ?? 0;
+// The singleton lock is held only while changing assignments, never during a search.
+async function lockRound(conn:Conn) {
+  const [rows]=await conn.query<RowDataPacket[]>(`SELECT round_no AS n, paused_reason AS reason,
+    next_start>NOW() AS cooling FROM rank_rounds WHERE id=1 FOR UPDATE`);
+  if (!rows[0]) throw new Error('순위 라운드 설정 누락');
+  return rows[0];
+}
 
-    // 만료된 작업은 기존 번호로 재배정한다. 일시중지한 대상은 제외한다.
-    const [jobs] = await conn.query<RowDataPacket[]>(`SELECT j.id,j.url,j.keyword,j.target_id AS targetId
-      FROM rank_jobs j LEFT JOIN rank_targets t ON t.id=j.target_id
-      WHERE j.finished_at IS NULL AND (j.lease_until IS NULL OR j.lease_until<=NOW())
-        AND (j.target_id IS NULL OR t.active=TRUE)
-      ORDER BY j.id LIMIT 1 FOR UPDATE SKIP LOCKED`);
-    const existingJob=jobs[0];
-    let target:RowDataPacket|undefined;
-    if (!existingJob) {
-      // NULL은 배정 중이다. 이전 버전이 남긴 10분 예약 시각은 사용하지 않는다.
-      const [targets] = await conn.query<RowDataPacket[]>(`SELECT id,url,keyword,last_report AS lastReport FROM rank_targets
-        WHERE active=TRUE AND next_check_at IS NOT NULL
-        ORDER BY (id<=?),id LIMIT 1 FOR UPDATE`,[cursor]);
-      target=targets[0];
-      if (!target) return null;
-    } else if (rotateMobile && existingJob.targetId) {
-      const [targets]=await conn.query<RowDataPacket[]>('SELECT last_report AS lastReport FROM rank_targets WHERE id=?',[existingJob.targetId]);
-      target=targets[0];
+async function fill(conn:Conn, n:number) {
+  await conn.execute(`INSERT INTO rank_tasks(round_no,target_id,device)
+    SELECT ?,t.id,d.device FROM rank_targets t
+    CROSS JOIN (SELECT 'PC' AS device UNION ALL SELECT '모바일') d
+    WHERE t.active=1 AND NOT EXISTS (SELECT 1 FROM rank_tasks a
+      WHERE a.round_no=? AND a.target_id=t.id AND a.device=d.device)`,[n,n]);
+}
+
+export function overview() {
+  return withTransaction(async conn=>{
+    const current=await lockRound(conn);
+    const targets=await listTargets(conn);
+    const [tasks]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.target_id AS targetId,a.device,
+      IF(a.state='RUNNING' AND a.lease_until<=NOW(),'READY',a.state) AS state,
+      a.worker,a.last_error AS error,a.finished_at AS finishedAt,
+      (SELECT COUNT(*) FROM rank_tasks h WHERE h.target_id=a.target_id
+        AND h.device=a.device AND h.state='DONE') AS completed
+      FROM rank_tasks a WHERE a.round_no=?`,[current.n]);
+    return {targets,round:current.n,paused:current.reason,tasks};
+  });
+}
+
+export async function resume() {
+  await execute('UPDATE rank_rounds SET paused_reason=NULL WHERE id=1');
+}
+
+export function claim(worker:string, deviceName?:string) {
+  return withTransaction(async conn=>{
+    const current=await lockRound(conn);
+    if (current.reason) return {item:null,paused:current.reason};
+    let n:number=current.n;
+    await fill(conn,n);
+    // Inactive targets stop after their current lease. Expired leases cannot submit results.
+    await conn.execute(`UPDATE rank_tasks SET state='READY',token=NULL,lease_until=NULL,worker=NULL
+      WHERE round_no=? AND state='RUNNING' AND lease_until<=NOW()`,[n]);
+    const [counts]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total,
+      SUM(a.state IN ('READY','RUNNING')) AS pending
+      FROM rank_tasks a JOIN rank_targets t ON t.id=a.target_id
+      WHERE a.round_no=? AND (t.active OR a.state='RUNNING')`,[n]);
+    if (!Number(counts[0]?.total)) return {item:null};
+    if (!Number(counts[0]?.pending)) {
+      if (current.cooling) return {item:null};
+      await conn.execute('UPDATE rank_rounds SET round_no=round_no+1,next_start=NULL WHERE id=1');
+      await fill(conn,++n);
     }
-    if (rotateMobile && !previousMobileProfile) {
-      const [recent]=await conn.query<RowDataPacket[]>(`SELECT last_report AS report FROM rank_targets
-        WHERE last_checked_at IS NOT NULL ORDER BY last_checked_at DESC,id DESC LIMIT 1`);
-      previousMobileProfile=mobileName(recent[0]?.report);
+    const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.device,t.url,t.keyword
+      FROM rank_tasks a JOIN rank_targets t ON t.id=a.target_id
+      WHERE a.round_no=? AND a.state='READY' AND t.active
+      AND NOT EXISTS (SELECT 1 FROM rank_jobs j WHERE j.target_id=t.id
+        AND j.finished_at IS NULL AND j.lease_until>NOW())
+      ORDER BY RAND() LIMIT 1 FOR UPDATE`,[n]);
+    const task=rows[0];
+    if (!task) return {item:null};
+    let mobileProfile;
+    if (task.device==='모바일') {
+      const [profiles]=await conn.query<RowDataPacket[]>(`SELECT device_name AS name,user_agent AS userAgent,
+        viewport_width AS width,viewport_height AS height,device_scale_factor AS scale
+        FROM rank_user_agents WHERE (? IS NULL OR device_name=?) ORDER BY RAND() LIMIT 1`,[deviceName??null,deviceName??null]);
+      mobileProfile=profiles[0];
+      if (!mobileProfile) throw badRequest('등록된 모바일 기기를 확인하세요.');
     }
-    const lastName=mobileName(target?.lastReport);
-    const [profiles] = await conn.query<RowDataPacket[]>(`SELECT device_name AS name, user_agent AS userAgent,
-      viewport_width AS width, viewport_height AS height, device_scale_factor AS scale
-      FROM rank_user_agents
-      ${rotateMobile ? `WHERE user_agent NOT IN (
-        SELECT user_agent FROM rank_user_agents WHERE device_name IN (?,?)
-      ) ORDER BY RAND() LIMIT 1` : 'WHERE device_name=?'}`,
-      rotateMobile?[previousMobileProfile??'',lastName??'']:[deviceName]);
-    const mobileProfile = profiles[0];
-    if (!mobileProfile) return { unavailableProfile:true } as const;
-    let job=existingJob;
-    if (!job && target) {
-      const [insert]=await conn.execute<ResultSetHeader>(
-        'INSERT INTO rank_jobs (url,keyword,target_id) VALUES (?,?,?)',[target.url,target.keyword,target.id]);
-      await conn.execute('UPDATE rank_targets SET next_check_at=NULL WHERE id=?',[target.id]);
-      job={id:insert.insertId,url:target.url,keyword:target.keyword} as RowDataPacket;
-    }
-    if (!job) return null;
     const token=randomUUID();
-    await conn.execute('UPDATE rank_jobs SET claim_token=?, lease_until=DATE_ADD(NOW(),INTERVAL 15 MINUTE) WHERE id=?',[token,job.id]);
-    return {...job,token,mobileProfile};
-  }, 'READ COMMITTED');
+    await conn.execute(`UPDATE rank_tasks SET token=?,worker=?,state='RUNNING',
+      lease_until=DATE_ADD(NOW(),INTERVAL 2 MINUTE) WHERE id=?`,[token,worker,task.id]);
+    return {item:{...task,token,round:n,mobileProfile}};
+  },'READ COMMITTED');
+}
+
+export async function heartbeat(id:number,token:string) {
+  const r=await execute(`UPDATE rank_tasks SET lease_until=DATE_ADD(NOW(),INTERVAL 2 MINUTE)
+    WHERE id=? AND token=? AND state='RUNNING' AND lease_until>NOW()`,[id,token]);
+  return r.affectedRows===1;
+}
+
+export function finishTask(id:number,token:string,report:RankReport,limited:boolean,cancelled:boolean) {
+  return withTransaction(async conn=>{
+    await lockRound(conn);
+    const [rows]=await conn.query<RowDataPacket[]>(`SELECT target_id AS targetId,device,round_no AS n,attempts
+      FROM rank_tasks WHERE id=? AND token=? AND state='RUNNING' AND lease_until>NOW() FOR UPDATE`,[id,token]);
+    const task=rows[0];
+    if (!task) return false;
+    const row=report.rows[0];
+    if (report.rows.length>1 || (row && row.device!==task.device)) return false;
+    const error=report.error || (row && 'page' in row ? row.error : '결과 누락');
+    let state='DONE';
+    if (limited || cancelled || error) {
+      if (limited) await conn.execute('UPDATE rank_rounds SET paused_reason=? WHERE id=1',
+        [error || '검색 서비스 접근 제한']);
+      state=limited || cancelled || task.attempts<1 ? 'READY':'FAILED';
+    }
+    await conn.execute(`UPDATE rank_tasks SET state=?,lease_until=NULL,token=NULL,last_error=?,
+      attempts=attempts+?,finished_at=IF(?='READY',NULL,NOW()) WHERE id=?`,
+      [state,error||null,Number(!limited&&!cancelled),state,id]);
+    if (state==='READY') return true;
+    await conn.execute('UPDATE rank_rounds SET next_start=DATE_ADD(NOW(),INTERVAL 5 SECOND) WHERE id=1');
+    if (state==='FAILED') return true;
+    const [targets]=await conn.query<RowDataPacket[]>(`SELECT url,keyword,baseline,last_report AS lastReport
+      FROM rank_targets WHERE id=? FOR UPDATE`,[task.targetId]);
+    const target=targets[0]!;
+    const baseline=compare(target,report);
+    const previous:RankReport|null=target.lastReport;
+    const other=(r:{device:Device})=>r.device!==task.device;
+    const merged={error:'',rows:[...previous?.rows.filter(other)??[],...report.rows],
+      changes:[...previous?.changes?.filter(other)??[],...report.changes??[]]};
+    const [pair]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM rank_tasks
+      WHERE round_no=? AND target_id=? AND state='DONE'`,[task.n,task.targetId]);
+    await conn.execute(`UPDATE rank_targets SET baseline=?,last_report=?,last_checked_at=NOW(),
+      check_count=check_count+?,next_check_at=DATE_ADD(NOW(),INTERVAL 5 SECOND) WHERE id=?`,
+      [JSON.stringify(baseline),JSON.stringify(merged),Number(Number(pair[0]?.cnt)===2),task.targetId]);
+    if (report.changes?.length) await conn.execute(`INSERT INTO rank_jobs
+      (url,keyword,target_id,finished_at,report) VALUES (?,?,?,NOW(),?)`,
+      [target.url,target.keyword,task.targetId,JSON.stringify(report)]);
+    return true;
+  },'READ COMMITTED');
+}
+
+function compare(target:RowDataPacket,report:RankReport) {
+  const baseline:Record<string,RankPosition>=target.baseline ?? {};
+  const previous:RankReport|null=target.lastReport;
+  report.changes=[];
+  for (const row of report.rows) {
+    if (report.error || !('page' in row) || row.error) continue;
+    const previousRow=previous?.rows.find(r=>r.device===row.device && 'page' in r);
+    const before=baseline[row.device] ??
+      (previousRow && 'page' in previousRow && !previous?.error && !previousRow.error
+        ? {page:previousRow.position===null ? null : previousRow.page,position:previousRow.position}
+        : baseline[`${row.device}:${row.mobileProfile ?? ''}`] ??
+          Object.entries(baseline).find(([key])=>key.startsWith(`${row.device}:`))?.[1]);
+    const after={page:row.position===null ? null : row.page,position:row.position};
+    if (before && (before.page!==after.page || before.position!==after.position)) {
+      report.changes.push({device:row.device,mobileProfile:row.mobileProfile,before,after});
+    }
+    baseline[row.device]=after;
+  }
+  return baseline;
 }
 
 export async function finish(id:number, token:string, report:RankReport) {
@@ -125,29 +207,12 @@ export async function finish(id:number, token:string, report:RankReport) {
       const [targets]=await conn.query<RowDataPacket[]>('SELECT baseline,last_report AS lastReport FROM rank_targets WHERE id=? FOR UPDATE',[job.targetId]);
       const target=targets[0];
       if (!target) throw new Error('순위 검사 추적 대상을 찾을 수 없습니다.');
-      const baseline:Record<string,RankPosition>=target.baseline ?? {};
-      const previous:RankReport|null=target.lastReport;
-      let completedDevices=0;
-      report.changes=[];
-      for (const row of report.rows) {
-        if (report.error || !('page' in row) || row.error) continue;
-        completedDevices++;
-        const previousRow=previous?.rows.find(r=>r.device===row.device && 'page' in r);
-        const before=baseline[row.device] ??
-          (previousRow && 'page' in previousRow && !previous?.error && !previousRow.error
-            ? {page:previousRow.position===null ? null : previousRow.page,position:previousRow.position}
-            : baseline[`${row.device}:${row.mobileProfile ?? ''}`] ??
-              Object.entries(baseline).find(([key])=>key.startsWith(`${row.device}:`))?.[1]);
-        const after={page:row.position===null ? null : row.page,position:row.position};
-        if (before && (before.page!==after.page || before.position!==after.position)) {
-          report.changes.push({device:row.device,mobileProfile:row.mobileProfile,before,after});
-        }
-        baseline[row.device]=after;
-      }
+      const baseline=compare(target,report);
+      const completedDevices=report.rows.filter(r=>!report.error && 'page' in r && !r.error).length;
       await conn.execute(`UPDATE rank_targets SET next_check_at=DATE_ADD(NOW(),INTERVAL 5 SECOND),
         baseline=?, last_checked_at=NOW(), last_report=?, check_count=COALESCE(check_count,0)+? WHERE id=?`,
         [JSON.stringify(baseline),JSON.stringify(report),Number(completedDevices===2),job.targetId]);
-      if (!report.changes.length) {
+      if (!report.changes?.length) {
         await conn.execute('DELETE FROM rank_jobs WHERE id=?',[id]);
         return true;
       }

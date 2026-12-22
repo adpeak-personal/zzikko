@@ -34,8 +34,8 @@ export default async function rankRoutes(app:FastifyInstance) {
   app.get('/admin/rank',async (request,reply)=>{
     reply.header('Cache-Control','no-store');
     const query=parse(z.object({changes:z.literal('1').optional(),targetsOnly:z.literal('1').optional()}),request.query);
-    const [items,targets]=await Promise.all([query.targetsOnly ? [] : jobs.list(query.changes==='1'),jobs.listTargets()]);
-    return {items,targets};
+    const [items,overview]=await Promise.all([query.targetsOnly ? [] : jobs.list(query.changes==='1'),jobs.overview()]);
+    return {items,...overview};
   });
   app.get('/admin/rank/targets/:id/history',async (request,reply)=>{
     reply.header('Cache-Control','no-store');
@@ -53,15 +53,35 @@ export default async function rankRoutes(app:FastifyInstance) {
     const {url,keyword}=parse(target,request.body);
     return jobs.enqueue(url,keyword);
   });
-  app.post('/admin/rank/runner/claim',async request=>{
-    const {deviceName,rotateMobile,previousMobileProfile}=parse(z.object({
-      deviceName:z.string().trim().min(1).max(100).default('Galaxy S24'),
-      rotateMobile:z.boolean().default(false),
-      previousMobileProfile:z.string().trim().min(1).max(100).optional(),
-    }),request.body ?? {});
-    const item=await jobs.claim(deviceName,rotateMobile,previousMobileProfile);
-    if (item && 'unavailableProfile' in item) throw badRequest('사용 가능한 모바일 기기가 없습니다.');
-    return {item};
+  app.post('/admin/rank/resume',async()=>{
+    await jobs.resume();
+    return {ok:true};
+  });
+  app.post('/admin/rank/runner/claim',async()=>{
+    throw badRequest('기기별 검사 작업기로 업데이트하세요.');
+  });
+  app.post('/admin/rank/runner/v2/claim',async request=>{
+    const {worker,deviceName}=parse(z.object({
+      worker:z.string().trim().min(1).max(80),
+      deviceName:z.string().trim().min(1).max(100).optional()
+    }),request.body);
+    return jobs.claim(worker,deviceName);
+  });
+  const taskId=z.object({id:z.coerce.number().int().positive()});
+  app.post('/admin/rank/runner/v2/:id/heartbeat',async request=>{
+    const {id}=parse(taskId,request.params);
+    const {token}=parse(z.object({token:z.uuid()}),request.body);
+    return {ok:await jobs.heartbeat(id,token)};
+  });
+  app.post('/admin/rank/runner/v2/:id/result',async request=>{
+    const {id}=parse(taskId,request.params);
+    const {token,report,limited,cancelled}=parse(z.object({
+      token:z.uuid(),limited:z.boolean().default(false),cancelled:z.boolean().default(false),
+      report:z.object({rows:z.array(row).max(1),error:z.string().max(200)})
+        .refine(r=>!!r.error || r.rows.length===1)
+    }),request.body);
+    if (!await jobs.finishTask(id,token,report,limited,cancelled)) throw badRequest('기기 불일치 또는 만료된 작업입니다.');
+    return {ok:true};
   });
   app.post('/admin/rank/runner/:id/result',async request=>{
     const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);

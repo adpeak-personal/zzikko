@@ -601,6 +601,34 @@ CREATE TABLE IF NOT EXISTS rank_targets (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- END rank_targets
 
+-- BEGIN rank_rounds
+CREATE TABLE IF NOT EXISTS rank_rounds (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  round_no INT UNSIGNED NOT NULL DEFAULT 1,
+  paused_reason VARCHAR(200) NULL,
+  next_start DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS rank_tasks (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  round_no INT UNSIGNED NOT NULL,
+  target_id INT UNSIGNED NOT NULL,
+  device ENUM('PC','모바일') NOT NULL,
+  state ENUM('READY','RUNNING','DONE','FAILED') NOT NULL DEFAULT 'READY',
+  worker VARCHAR(80) NULL,
+  token CHAR(36) NULL,
+  lease_until DATETIME NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  last_error VARCHAR(200) NULL,
+  finished_at DATETIME NULL,
+  UNIQUE KEY rank_once (round_no,target_id,device),
+  INDEX rank_expiry (round_no,state,lease_until),
+  INDEX rank_success (target_id,device,state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO rank_rounds (id) VALUES (1);
+-- END rank_rounds
+
 CREATE TABLE IF NOT EXISTS rank_jobs (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   url VARCHAR(2048) NOT NULL,

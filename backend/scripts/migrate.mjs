@@ -571,6 +571,18 @@ const steps = [
     },
   },
   {
+    name: 'rank_rounds / rank_tasks — 기기별 라운드 배정',
+    scope: 'rank',
+    check: async c => (await hasTable(c,'rank_rounds')) && (await hasTable(c,'rank_tasks'))
+      && (await c.query('SELECT id FROM rank_rounds WHERE id=1'))[0].length === 1,
+    run: async c => {
+      const schema = await readFile(new URL('../src/db/schema.sql', import.meta.url), 'utf8');
+      const sql = schema.split('-- BEGIN rank_rounds')[1]?.split('-- END rank_rounds')[0];
+      if (!sql) throw new Error('rank_rounds 스키마 누락');
+      for (const part of sql.split(';')) if (part.trim()) await c.query(part);
+    },
+  },
+  {
     name: 'blog_drafts.kind / source_id — 원고 종류 (성지 시세 · 기종 · 유심)',
     // 원고 종류가 셋으로 늘었다. 기종은 phone_specs.id, 유심은 주제 번호를 자료로 쓰므로
     // 시세표 번호(sheet_id)만으로는 어디서 온 원고인지 적을 수 없다.

@@ -8,6 +8,24 @@ const base='/admin/rank';
 const columns=['PC','모바일'] as const;
 type Device = typeof columns[number];
 
+type Task={id:number;completed:number;targetId:number;device:Device;state:'READY'|'RUNNING'|'DONE'|'FAILED';worker:string|null;error:string|null;finishedAt:string|null};
+type Overview={targets:RankTarget[];tasks:Task[];round:number;paused:string|null};
+const labels={READY:'대기',RUNNING:'검사 중',DONE:'완료',FAILED:'실패'};
+
+function TaskState({task,active}:{task?:Task;active:boolean}){
+  const state=task?.state??'READY';
+  if(!active && state!=='RUNNING') return <div className="mb-2 text-xs text-gray-500">일시중지</div>;
+  const color={DONE:'bg-emerald-50 text-emerald-800',RUNNING:'bg-blue-50 text-blue-800',
+    READY:'bg-gray-100 text-gray-600',FAILED:'bg-red-50 text-red-700'}[state];
+  return <div className="mb-2 text-xs">
+    <span className={`inline-block rounded-full px-2 py-1 font-semibold ${color}`}>{labels[state]}</span>
+    {state==='RUNNING'&&<div className="mt-1 break-all text-blue-800">{task?.worker}</div>}
+    {task&&<div className="mt-1 text-gray-600">누적 {task.completed}회</div>}
+    {task?.finishedAt&&<div className="mt-1 text-gray-500">{task.finishedAt}</div>}
+    {task?.error&&state!=='RUNNING'&&<div className="mt-1 break-words text-red-700">{task.error}</div>}
+  </div>;
+}
+
 function formatPosition(rank:RankPosition) {
   return rank.position===null?'없음':`${rank.page}페이지 / ${rank.position}번째`;
 }
@@ -23,7 +41,7 @@ export default function RankAdmin(){
   const [history,setHistory]=useState<RankJob[]|null>(null);
   const [historyError,setHistoryError]=useState('');
   const [selected,setSelected]=useState<{keyword:string;device:Device}|null>(null);
-  const [targets,setTargets]=useState<RankTarget[]>([]);
+  const [{targets,round,tasks,paused},setOverview]=useState<Overview>({targets:[],tasks:[],round:1,paused:null});
   const [error,setError]=useState('');
   const [warning,setWarning]=useState('');
   const [busy,setBusy]=useState(false);
@@ -34,8 +52,8 @@ export default function RankAdmin(){
   const refresh=useCallback(async()=>{
     const n=++serial.current;
     try{
-      const data=await apiFetch<{targets:RankTarget[]}>(`${base}?targetsOnly=1`);
-      if(n===serial.current){setTargets(data.targets);setWarning('');setLoaded(true);}
+      const data=await apiFetch<Overview>(`${base}?targetsOnly=1`);
+      if(n===serial.current){setOverview(data);setWarning('');setLoaded(true);}
     }catch(e){if(n===serial.current)setWarning(e instanceof Error?e.message:'조회 실패');}
   },[]);
   useEffect(()=>{
@@ -71,9 +89,44 @@ export default function RankAdmin(){
       if (historySerial.current===request) setHistoryError(e instanceof Error?e.message:'이력 조회 실패');
     }
   }
+  async function resume(){
+    setBusy(true);setError('');
+    try{await apiFetch(`${base}/resume`,{method:'POST',body:'{}'});await refresh();}
+    catch(e){setError(e instanceof Error?e.message:'재개 실패');}
+    finally{setBusy(false);}
+  }
+  const byDevice=new Map(tasks.map(task=>[`${task.targetId}:${task.device}`,task]));
+  const active=targets.filter(t=>t.active);
+  const counts={READY:0,RUNNING:0,DONE:0,FAILED:0};
+  for(const t of targets) for(const device of columns){
+    const state=byDevice.get(`${t.id}:${device}`)?.state??'READY';
+    if(t.active || state==='RUNNING') counts[state]++;
+  }
+  const total=counts.READY+counts.RUNNING+counts.DONE+counts.FAILED;
+  const progress=total?Math.floor((counts.DONE+counts.FAILED)*100/total):0;
   return <div className="space-y-5 text-sm">
     <div><h1 className="text-xl font-bold">네이버 순위</h1>
-      <p className="mt-2 text-gray-600">활성 키워드를 등록 순서대로 반복 검사합니다. 결과를 저장하고 5초 뒤에 다음 검사를 시작합니다.</p></div>
+      <p className="mt-2 text-gray-600">활성 키워드의 PC·모바일 검사를 각각 무작위로 배정합니다. 한 라운드가 끝나면 다음 라운드로 넘어갑니다.</p></div>
+    {paused&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-red-800">
+      <span>전체 배정 중지 · {paused} 원인을 확인한 뒤 재개하세요.</span>
+      <button disabled={busy} className="rounded-lg border border-red-300 px-3 py-2" onClick={resume}>배정 재개</button>
+    </div>}
+    {loaded&&<section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 tabular-nums">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold">라운드 {round} <span className="ml-2 text-xs font-normal text-gray-600">활성 대상 {active.length}개 · 총 {total}건</span></h2>
+        <span className="font-bold">처리율 {progress}%</span>
+      </div>
+      <div role="progressbar" aria-label="라운드 처리율" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}
+        className="flex h-2 overflow-hidden rounded-full bg-gray-100">
+        <div className="bg-emerald-500" style={{width:counts.DONE*100/(total||1)+'%'}}/>
+        <div className="bg-red-500" style={{width:counts.FAILED*100/(total||1)+'%'}}/>
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        <span className="text-emerald-800">완료 {counts.DONE}건</span>
+        <span className="text-blue-800">검사 중 {counts.RUNNING}건</span>
+        <span>대기 {counts.READY}건</span><span className="text-red-700">실패 {counts.FAILED}건</span>
+      </div>
+    </section>}
     <form className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-5"
       onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void add(String(data.get('url')),String(data.get('keyword')));}}>
       <label className="min-w-48 flex-1 font-medium">사이트 주소
@@ -98,7 +151,7 @@ export default function RankAdmin(){
             <th scope="row" className="border border-gray-200 p-3">
               <div>{t.keyword}</div><div className="break-all text-xs font-normal text-gray-600">{t.url}</div>
               <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-normal text-gray-600">
-                <span>{t.status==='running'?(t.active?'검사 중':'현재 검사 후 일시중지'):!t.active?'일시중지':t.status==='waiting'?'대기':'다음 검사 대기'}</span>
+                <span>{t.status==='running'?'기존 작업 처리 중':t.active?'추적 중':'일시중지'}</span>
                 <button type="button" disabled={busy} className="text-zz-700" onClick={()=>setActive(t)}>{t.active?'일시중지':'추적 재개'}</button>
               </div>
             </th>
@@ -110,6 +163,7 @@ export default function RankAdmin(){
               const label=hasRank?formatPosition(row):t.report?.error||(row && 'page' in row && row.error)||'—';
               const mark=hasRank?(change?rankDirection(change.before,change.after):'-'):null;
               return <td key={device} className="border border-gray-200 p-3">
+                <TaskState task={byDevice.get(`${t.id}:${device}`)} active={!!t.active}/>
                 <div className="font-medium">{label}{mark&&<span className="ml-1" aria-label={mark==='▲'?'상승':mark==='▼'?'하락':'변동 없음'}>({mark})</span>}</div>
                 <button type="button" className="mt-2 text-xs text-zz-700 underline" onClick={()=>openHistory(t,device)}>기록 보기</button>
               </td>;
@@ -136,6 +190,6 @@ export default function RankAdmin(){
             </li>;
           })}</ul>}
     </dialog>
-    <p className="text-xs leading-6 text-gray-500">조회수는 PC와 모바일을 모두 확인한 검사 횟수입니다. 각 기기에서 최대 9페이지까지 확인합니다.</p>
+    <p className="text-xs leading-6 text-gray-500">기기별 누적은 라운드 적용 이후부터 집계합니다. 조회수는 같은 라운드에서 PC와 모바일 검사가 모두 성공한 횟수입니다. 순위는 기기별 마지막 저장 결과입니다. 두 번 실패한 검사는 실패로 집계하고 다음 라운드에서 다시 검사합니다. 각 기기에서 최대 9페이지까지 확인합니다.</p>
   </div>;
 }
