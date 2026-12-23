@@ -61,11 +61,15 @@ export default async function rankRoutes(app:FastifyInstance) {
     throw badRequest('기기별 검사 작업기로 업데이트하세요.');
   });
   app.post('/admin/rank/runner/v2/claim',async request=>{
-    const {worker,deviceName}=parse(z.object({
+    const {worker,deviceName,continuation}=parse(z.object({
       worker:z.string().trim().min(1).max(80),
-      deviceName:z.string().trim().min(1).max(100).optional()
+      deviceName:z.string().trim().min(1).max(100).optional(),
+      continuation:z.object({
+        round:z.number().int().positive(),
+        device:z.enum(['PC','모바일'])
+      }).optional()
     }),request.body);
-    return jobs.claim(worker,deviceName);
+    return {...await jobs.claim(worker,deviceName,continuation),supportsBatch:true};
   });
   const taskId=z.object({id:z.coerce.number().int().positive()});
   app.post('/admin/rank/runner/v2/:id/heartbeat',async request=>{

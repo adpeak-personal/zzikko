@@ -86,11 +86,13 @@ export async function resume() {
   await execute('UPDATE rank_rounds SET paused_reason=NULL WHERE id=1');
 }
 
-export function claim(worker:string, deviceName?:string) {
+export function claim(worker:string, deviceName?:string, continuation?:{round:number; device:Device}) {
   return withTransaction(async conn=>{
     const current=await lockRound(conn);
     if (current.reason) return {item:null,paused:current.reason};
     let n:number=current.n;
+    // 같은 브라우저에서 다음 라운드나 다른 기기 작업을 가져가지 않는다.
+    if (continuation && continuation.round!==n) return {item:null};
     await fill(conn,n);
     // Inactive targets stop after their current lease. Expired leases cannot submit results.
     await conn.execute(`UPDATE rank_tasks SET state='READY',token=NULL,lease_until=NULL,worker=NULL
@@ -101,16 +103,17 @@ export function claim(worker:string, deviceName?:string) {
       WHERE a.round_no=? AND (t.active OR a.state='RUNNING')`,[n]);
     if (!Number(counts[0]?.total)) return {item:null};
     if (!Number(counts[0]?.pending)) {
-      if (current.cooling) return {item:null};
+      if (continuation || current.cooling) return {item:null};
       await conn.execute('UPDATE rank_rounds SET round_no=round_no+1,next_start=NULL WHERE id=1');
       await fill(conn,++n);
     }
     const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.device,t.url,t.keyword
       FROM rank_tasks a JOIN rank_targets t ON t.id=a.target_id
       WHERE a.round_no=? AND a.state='READY' AND t.active
+      AND (? IS NULL OR a.device=?)
       AND NOT EXISTS (SELECT 1 FROM rank_jobs j WHERE j.target_id=t.id
         AND j.finished_at IS NULL AND j.lease_until>NOW())
-      ORDER BY RAND() LIMIT 1 FOR UPDATE`,[n]);
+      ORDER BY RAND() LIMIT 1 FOR UPDATE`,[n,continuation?.device??null,continuation?.device??null]);
     const task=rows[0];
     if (!task) return {item:null};
     let mobileProfile;
