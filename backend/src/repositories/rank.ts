@@ -86,9 +86,21 @@ export async function resume() {
   await execute('UPDATE rank_rounds SET paused_reason=NULL WHERE id=1');
 }
 
-export function claim(worker:string, deviceName?:string, continuation?:{round:number; device:Device}) {
+export function claim(worker:string, deviceName?:string, continuation?:{round:number; device:Device}, requestId?:string) {
   return withTransaction(async conn=>{
     const current=await lockRound(conn);
+    if (requestId) {
+      const [receipts]=await conn.query<RowDataPacket[]>(
+        "SELECT response FROM rank_runner_receipts WHERE kind='claim' AND request_key=?",[requestId]);
+      const receipt=receipts[0]?.response;
+      if (receipt) {
+        const [tasks]=await conn.query<RowDataPacket[]>(`SELECT id FROM rank_tasks
+          WHERE id=? AND token=? AND worker=? AND state='RUNNING' AND lease_until>NOW()`,
+          [receipt.item.id,receipt.item.token,worker]);
+        if (!tasks[0]) throw badRequest('이 배정 요청의 작업이 만료됐거나 이미 끝났습니다.');
+        return receipt;
+      }
+    }
     if (current.reason) return {item:null,paused:current.reason};
     let n:number=current.n;
     // 같은 브라우저에서 다음 라운드나 다른 기기 작업을 가져가지 않는다.
@@ -127,7 +139,12 @@ export function claim(worker:string, deviceName?:string, continuation?:{round:nu
     const token=randomUUID();
     await conn.execute(`UPDATE rank_tasks SET token=?,worker=?,state='RUNNING',
       lease_until=DATE_ADD(NOW(),INTERVAL 2 MINUTE) WHERE id=?`,[token,worker,task.id]);
-    return {item:{...task,token,round:n,mobileProfile}};
+    const response={item:{...task,token,round:n,mobileProfile}};
+    if (requestId) {
+      await conn.execute("INSERT INTO rank_runner_receipts (kind,request_key,response) VALUES ('claim',?,?)",
+        [requestId,JSON.stringify(response)]);
+    }
+    return response;
   },'READ COMMITTED');
 }
 
@@ -140,6 +157,9 @@ export async function heartbeat(id:number,token:string) {
 export function finishTask(id:number,token:string,report:RankReport,limited:boolean,cancelled:boolean) {
   return withTransaction(async conn=>{
     await lockRound(conn);
+    const [receipts]=await conn.query<RowDataPacket[]>(
+      "SELECT response FROM rank_runner_receipts WHERE kind='result' AND request_key=?",[token]);
+    if (receipts[0]) return receipts[0].response.id===id;
     const [rows]=await conn.query<RowDataPacket[]>(`SELECT target_id AS targetId,device,round_no AS n,attempts
       FROM rank_tasks WHERE id=? AND token=? AND state='RUNNING' AND lease_until>NOW() FOR UPDATE`,[id,token]);
     const task=rows[0];
@@ -156,6 +176,8 @@ export function finishTask(id:number,token:string,report:RankReport,limited:bool
     await conn.execute(`UPDATE rank_tasks SET state=?,lease_until=NULL,token=NULL,last_error=?,
       attempts=attempts+?,finished_at=IF(?='READY',NULL,NOW()) WHERE id=?`,
       [state,error||null,Number(!limited&&!cancelled),state,id]);
+    await conn.execute("INSERT INTO rank_runner_receipts (kind,request_key,response) VALUES ('result',?,?)",
+      [token,JSON.stringify({id})]);
     if (state==='READY') return true;
     await conn.execute('UPDATE rank_rounds SET next_start=DATE_ADD(NOW(),INTERVAL 5 SECOND) WHERE id=1');
     if (state==='FAILED') return true;
@@ -260,6 +282,11 @@ export function removeTarget(id:number) {
         WHERE target_id=? AND finished_at IS NULL AND lease_until>NOW() LIMIT 1 FOR UPDATE`,[id]);
       if (live.length) throw new HttpError(409,'진행 중인 검사가 끝난 뒤 삭제하세요.');
     }
+    await conn.execute(`DELETE receipt FROM rank_runner_receipts receipt
+      JOIN rank_tasks task ON task.id=CASE WHEN receipt.kind='claim'
+        THEN JSON_UNQUOTE(JSON_EXTRACT(receipt.response,'$.item.id'))
+        ELSE JSON_UNQUOTE(JSON_EXTRACT(receipt.response,'$.id')) END
+      WHERE task.target_id=?`,[id]);
     await conn.execute('DELETE FROM rank_tasks WHERE target_id=?',[id]);
     await conn.execute('DELETE FROM rank_jobs WHERE target_id=?',[id]);
     await conn.execute('DELETE FROM rank_targets WHERE id=?',[id]);

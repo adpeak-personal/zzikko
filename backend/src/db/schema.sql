@@ -630,6 +630,15 @@ CREATE TABLE IF NOT EXISTS rank_tasks (
 INSERT IGNORE INTO rank_rounds (id) VALUES (1);
 -- END rank_rounds
 
+-- BEGIN rank_runner_receipts
+CREATE TABLE IF NOT EXISTS rank_runner_receipts (
+  kind ENUM('claim','result') NOT NULL,
+  request_key CHAR(36) CHARACTER SET ascii NOT NULL,
+  response JSON NOT NULL,
+  PRIMARY KEY (kind, request_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- END rank_runner_receipts
+
 CREATE TABLE IF NOT EXISTS rank_jobs (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   url VARCHAR(2048) NOT NULL,

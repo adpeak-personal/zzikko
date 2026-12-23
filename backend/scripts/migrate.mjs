@@ -610,6 +610,17 @@ const steps = [
       `UPDATE blog_drafts SET source_id = sheet_id WHERE source_id IS NULL AND sheet_id IS NOT NULL`,
     ],
   },
+  {
+    name: 'rank_runner_receipts — 작업기 요청 중복 처리 방지',
+    scope: 'rank',
+    check: c => hasTable(c,'rank_runner_receipts'),
+    run: async c => {
+      const schema=await readFile(new URL('../src/db/schema.sql',import.meta.url),'utf8');
+      const sql=schema.split('-- BEGIN rank_runner_receipts')[1]?.split('-- END rank_runner_receipts')[0];
+      if (!sql) throw new Error('rank_runner_receipts 스키마 누락');
+      await c.query(sql);
+    },
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */
