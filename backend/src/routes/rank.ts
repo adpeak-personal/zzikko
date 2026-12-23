@@ -21,6 +21,10 @@ const row=z.object({
   position:z.number().int().positive().nullable(),
   count:z.number().int().min(0).max(10000),
   link:z.string().max(8192),
+  linkCheck:z.object({
+    status:z.enum(['ok','deleted','private','login','missing','blocked','timeout','failed','unknown']),
+    httpStatus:z.number().int().min(100).max(599).optional(),
+  }).optional(),
   error:z.string().max(200),
 }).refine(r=>r.position===null || (!r.error && r.position<=r.count));
 const result=z.object({

@@ -583,6 +583,17 @@ const steps = [
     },
   },
   {
+    name: 'rank_tasks — 게시물 링크 검사 결과',
+    scope: 'rank',
+    check: c => hasColumn(c, 'rank_tasks', 'link_check'),
+    run: async c => {
+      // 새 설치에서는 앞 단계가 최신 테이블을 만들 수 있다.
+      if (!await hasColumn(c, 'rank_tasks', 'link_check')) {
+        await c.query('ALTER TABLE rank_tasks ADD COLUMN link_check JSON NULL');
+      }
+    },
+  },
+  {
     name: 'blog_drafts.kind / source_id — 원고 종류 (성지 시세 · 기종 · 유심)',
     // 원고 종류가 셋으로 늘었다. 기종은 phone_specs.id, 유심은 주제 번호를 자료로 쓰므로
     // 시세표 번호(sheet_id)만으로는 어디서 온 원고인지 적을 수 없다.

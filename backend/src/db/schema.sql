@@ -621,6 +621,7 @@ CREATE TABLE IF NOT EXISTS rank_tasks (
   attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
   last_error VARCHAR(200) NULL,
   finished_at DATETIME NULL,
+  link_check JSON NULL,
   UNIQUE KEY rank_once (round_no,target_id,device),
   INDEX rank_expiry (round_no,state,lease_until),
   INDEX rank_success (target_id,device,state)

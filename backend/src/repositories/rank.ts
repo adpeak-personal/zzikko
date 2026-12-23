@@ -162,6 +162,10 @@ export function finishTask(id:number,token:string,report:RankReport,limited:bool
     const [targets]=await conn.query<RowDataPacket[]>(`SELECT url,keyword,baseline,last_report AS lastReport
       FROM rank_targets WHERE id=? FOR UPDATE`,[task.targetId]);
     const target=targets[0]!;
+    if (row && 'page' in row && row.position===null) delete row.linkCheck;
+    if (row?.linkCheck) {
+      await conn.execute('UPDATE rank_tasks SET link_check=? WHERE id=?',[JSON.stringify(row.linkCheck),id]);
+    }
     const baseline=compare(target,report);
     const previous:RankReport|null=target.lastReport;
     const other=(r:{device:Device})=>r.device!==task.device;

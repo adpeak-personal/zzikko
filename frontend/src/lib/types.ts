@@ -468,7 +468,12 @@ export interface RankTarget {
   status:'waiting'|'running'|'done';
 }
 
-type RankRow = { device:'PC'|'모바일'; count:number; link:string } & (
+export type RankLinkCheck = {
+  status:'ok'|'deleted'|'private'|'login'|'missing'|'blocked'|'timeout'|'failed'|'unknown';
+  httpStatus?:number;
+};
+
+type RankRow = { device:'PC'|'모바일'; count:number; link:string; linkCheck?:RankLinkCheck } & (
   | { mode:'통합검색'|'더보기'; rank:string }
   | { page:number; position:number|null; error:string; mobileProfile?:string }
 );

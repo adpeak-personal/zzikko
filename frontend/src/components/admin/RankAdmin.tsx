@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { apiFetch } from '@/lib/api';
-import type { RankJob, RankPosition, RankTarget } from '@/lib/types';
+import type { RankLinkCheck, RankJob, RankPosition, RankTarget } from '@/lib/types';
 
 const base='/admin/rank';
 const columns=['PC','모바일'] as const;
@@ -23,6 +23,23 @@ function TaskState({task,active}:{task?:Task;active:boolean}){
     {task&&<div className="mt-1 text-gray-600">누적 {task.completed}회</div>}
     {task?.finishedAt&&<div className="mt-1 text-gray-500">{task.finishedAt}</div>}
     {task?.error&&state!=='RUNNING'&&<div className="mt-1 break-words text-red-700">{task.error}</div>}
+  </div>;
+}
+
+const linkLabels={
+  ok:'정상',deleted:'삭제',private:'비공개',login:'로그인 필요',missing:'페이지 없음',
+  blocked:'접근 제한',timeout:'시간 초과',failed:'접속 실패',unknown:'확인 불가',
+};
+function LinkStatus({check,found}:{check?:RankLinkCheck;found:boolean}) {
+  const status=check?.status;
+  const label=!found?'대상 미발견':status?linkLabels[status]:'미검사';
+  const color=!found||!status?'bg-gray-100 text-gray-600':
+    status==='ok'?'bg-emerald-50 text-emerald-800':
+    ['deleted','missing','failed'].includes(status)?'bg-red-50 text-red-700':'bg-amber-50 text-amber-900';
+  return <div className="mt-1.5">
+    <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${color}`}>
+      링크 · {label}{found && check?.httpStatus && check.httpStatus>=400 ? ` (${check.httpStatus})` : ''}
+    </span>
   </div>;
 }
 
@@ -165,6 +182,7 @@ export default function RankAdmin(){
               return <td key={device} className="border border-gray-200 p-3">
                 <TaskState task={byDevice.get(`${t.id}:${device}`)} active={!!t.active}/>
                 <div className="font-medium">{label}{mark&&<span className="ml-1" aria-label={mark==='▲'?'상승':mark==='▼'?'하락':'변동 없음'}>({mark})</span>}</div>
+                {hasRank && <LinkStatus check={row.linkCheck} found={row.position!==null}/>}
                 <button type="button" className="mt-2 text-xs text-zz-700 underline" onClick={()=>openHistory(t,device)}>기록 보기</button>
               </td>;
             })}
@@ -190,6 +208,6 @@ export default function RankAdmin(){
             </li>;
           })}</ul>}
     </dialog>
-    <p className="text-xs leading-6 text-gray-500">기기별 누적은 라운드 적용 이후부터 집계합니다. 조회수는 같은 라운드에서 PC와 모바일 검사가 모두 성공한 횟수입니다. 순위는 기기별 마지막 저장 결과입니다. 두 번 실패한 검사는 실패로 집계하고 다음 라운드에서 다시 검사합니다. 각 기기에서 최대 9페이지까지 확인합니다.</p>
+    <p className="text-xs leading-6 text-gray-500">기기별 누적은 라운드 적용 이후부터 집계합니다. 조회수는 같은 라운드에서 PC와 모바일 검사가 모두 성공한 횟수입니다. 순위와 링크 상태는 기기별 마지막 저장 결과입니다. 링크 확인 실패는 순위에 영향을 주지 않습니다. 두 번 실패한 검사는 실패로 집계하고 다음 라운드에서 다시 검사합니다. 각 기기에서 최대 9페이지까지 확인합니다.</p>
   </div>;
 }
