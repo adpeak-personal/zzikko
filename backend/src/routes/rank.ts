@@ -47,6 +47,19 @@ export default async function rankRoutes(app:FastifyInstance) {
     const {device}=parse(z.object({device:z.enum(['PC','모바일'])}),request.query);
     return {items:await jobs.listTargetChanges(id,device)};
   });
+  app.get('/admin/rank/export',async (request,reply)=>{
+    const {id}=parse(z.object({id:z.coerce.number().int().positive().optional()}),request.query);
+    const {rankWorkbook}=await import('../lib/rankWorkbook.js');
+    const file=await rankWorkbook(await jobs.archive(id));
+    return reply.header('Cache-Control','no-store')
+      .header('Content-Disposition',`attachment; filename="rank-${id??'all'}.xlsx"`)
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(file);
+  });
+  app.delete('/admin/rank/targets/:id',async request=>{
+    const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
+    await jobs.removeTarget(id);
+    return {ok:true};
+  });
   app.patch('/admin/rank/targets/:id',async request=>{
     const {id}=parse(z.object({id:z.coerce.number().int().positive()}),request.params);
     const {active}=parse(z.object({active:z.boolean()}),request.body);

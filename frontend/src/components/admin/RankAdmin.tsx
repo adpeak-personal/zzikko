@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { apiFetch } from '@/lib/api';
+import RankTrend from './RankTrend';
+import { apiFetch, toApiError } from '@/lib/api';
 import type { RankLinkCheck, RankJob, RankPosition, RankTarget } from '@/lib/types';
 
 const base='/admin/rank';
@@ -78,6 +79,37 @@ export default function RankAdmin(){
     const timer=setInterval(()=>{if(!document.hidden)void refresh();},10000);
     return ()=>{clearTimeout(first);clearInterval(timer);};
   },[refresh]);
+  const removeDialog=useRef<HTMLDialogElement>(null);
+  const [removing,setRemoving]=useState<RankTarget|null>(null);
+  const [removeError,setRemoveError]=useState('');
+  const [downloading,setDownloading]=useState(false);
+  const [downloadError,setDownloadError]=useState('');
+  async function download(t?:RankTarget){
+    setDownloading(true);setDownloadError('');
+    try{
+      const res=await fetch(`/api/v1${base}/export${t?'?id='+t.id:''}`,{cache:'no-store'});
+      if(!res.ok)throw await toApiError(res);
+      if(!res.headers.get('content-type')?.includes('spreadsheetml'))throw new Error('엑셀 파일을 받지 못했습니다.');
+      const href=URL.createObjectURL(await res.blob());
+      const a=document.createElement('a');
+      a.href=href;
+      const name=t?t.keyword.replace(/[\\/:*?"<>|]/g,'_').slice(0,60)+'_'+t.id:'전체';
+      a.download=`순위기록_${name}_${new Date().toLocaleDateString('sv-SE')}.xlsx`;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(href),60000);
+    }catch(e){setDownloadError(e instanceof Error?e.message:'다운로드 실패');}
+    finally{setDownloading(false);}
+  }
+  async function remove(){
+    if(!removing)return;
+    setBusy(true);setRemoveError('');
+    try{
+      await apiFetch(`${base}/targets/${removing.id}`,{method:'DELETE'});
+      removeDialog.current?.close();
+      await refresh();
+    }catch(e){setRemoveError(e instanceof Error?e.message:'삭제 실패');}
+    finally{setBusy(false);}
+  }
   async function add(url:string,keyword:string){
     setBusy(true);setError('');
     try{
@@ -113,6 +145,8 @@ export default function RankAdmin(){
     finally{setBusy(false);}
   }
   const byDevice=new Map(tasks.map(task=>[`${task.targetId}:${task.device}`,task]));
+  const running=(t:RankTarget)=>targets.some(item=>item.id===t.id&&item.status==='running')||
+    tasks.some(task=>task.targetId===t.id&&task.state==='RUNNING');
   const active=targets.filter(t=>t.active);
   const counts={READY:0,RUNNING:0,DONE:0,FAILED:0};
   for(const t of targets) for(const device of columns){
@@ -154,7 +188,15 @@ export default function RankAdmin(){
     </form>
     {(error||warning)&&<p role="alert" className="text-red-700">{error||warning}</p>}
     <section className="rounded-xl border border-gray-200 bg-white p-5">
-      <div className="flex justify-between"><h2 className="font-bold">추적 대상</h2><button onClick={refresh}>새로고침 ↻</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-bold">추적 대상</h2>
+        <div className="flex items-center gap-4">
+          <button onClick={refresh}>새로고침 ↻</button>
+          <button className="rounded-lg bg-emerald-700 px-3 py-2 font-medium text-white disabled:opacity-50"
+            disabled={busy||downloading||!targets.length} onClick={()=>download()}>{downloading?'엑셀 준비 중…':'전체 엑셀 다운로드'}</button>
+        </div>
+      </div>
+      {downloadError&&!removing&&<p role="alert" className="mt-2 text-red-700">{downloadError}</p>}
       {targets.length===0&&loaded&&<p className="mt-3 text-gray-500">등록된 추적 대상이 없습니다.</p>}
       {targets.length>0&&<div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[670px] table-fixed border-collapse text-center">
@@ -170,6 +212,10 @@ export default function RankAdmin(){
               <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-normal text-gray-600">
                 <span>{t.status==='running'?'기존 작업 처리 중':t.active?'추적 중':'일시중지'}</span>
                 <button type="button" disabled={busy} className="text-zz-700" onClick={()=>setActive(t)}>{t.active?'일시중지':'추적 재개'}</button>
+                <button type="button" disabled={busy||downloading} className="font-medium text-emerald-800"
+                  onClick={()=>download(t)}>엑셀 다운로드</button>
+                <button type="button" disabled={busy||downloading} className="text-red-700"
+                  onClick={()=>{setRemoving(t);setDownloadError('');setRemoveError('');removeDialog.current?.showModal();}}>삭제</button>
               </div>
             </th>
             <td className="border border-gray-200 p-3 tabular-nums">{t.checkCount.toLocaleString('ko-KR')}</td>
@@ -183,22 +229,43 @@ export default function RankAdmin(){
                 <TaskState task={byDevice.get(`${t.id}:${device}`)} active={!!t.active}/>
                 <div className="font-medium">{label}{mark&&<span className="ml-1" aria-label={mark==='▲'?'상승':mark==='▼'?'하락':'변동 없음'}>({mark})</span>}</div>
                 {hasRank && <LinkStatus check={row.linkCheck} found={row.position!==null}/>}
-                <button type="button" className="mt-2 text-xs text-zz-700 underline" onClick={()=>openHistory(t,device)}>기록 보기</button>
+                <button type="button" className="mt-2 text-xs text-zz-700 underline" onClick={()=>openHistory(t,device)}>그래프 · 기록 보기</button>
               </td>;
             })}
           </tr>)}</tbody>
         </table>
       </div>}
     </section>
+    <dialog ref={removeDialog} aria-labelledby="remove-rank-title" onCancel={e=>{if(busy)e.preventDefault();}}
+      onClose={()=>{setRemoving(null);setDownloadError('');}}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl p-6 shadow-xl backdrop:bg-black/40">
+      <h2 id="remove-rank-title" className="text-lg font-bold">추적 대상과 기록을 삭제할까요?</h2>
+      {removing&&<>
+        <div className="my-4 rounded-lg bg-gray-50 p-3">
+          <strong>{removing.keyword}</strong><div className="mt-1 break-all text-xs text-gray-600">{removing.url}</div>
+        </div>
+        <p>이 대상의 PC·모바일 순위 변동과 라운드 기록이 모두 삭제됩니다. 삭제 후에는 복구할 수 없습니다.</p>
+        <button type="button" className="mt-3 font-semibold text-zz-700 underline" disabled={busy||downloading}
+          onClick={()=>download(removing)}>{downloading?'엑셀 준비 중…':'삭제 전 엑셀 다운로드'}</button>
+        {running(removing)&&<p className="mt-3 text-amber-800">검사 중입니다. 일시중지 후 진행 중인 검사가 끝나면 삭제할 수 있습니다.</p>}
+        {(removeError||downloadError)&&<p role="alert" className="mt-3 text-red-700">{removeError||downloadError}</p>}
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" className="rounded-lg border border-gray-200 px-4 py-2" disabled={busy} onClick={()=>removeDialog.current?.close()}>취소</button>
+          <button type="button" className="rounded-lg bg-red-700 px-4 py-2 text-white disabled:opacity-40"
+            disabled={busy||downloading||running(removing)} onClick={remove}>대상과 기록 삭제</button>
+        </div>
+      </>}
+    </dialog>
     <dialog ref={dialog} onClose={()=>{historySerial.current++;setSelected(null);}} aria-labelledby="rank-history-title"
-      className="m-auto max-h-[80vh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl backdrop:bg-black/40">
+      className="m-auto max-h-[80vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl backdrop:bg-black/40">
       <div className="flex items-start justify-between gap-3">
         <h2 id="rank-history-title" className="text-base font-bold">{selected?.keyword} · {selected?.device} 순위 변동</h2>
         <form method="dialog"><button className="text-zz-700">닫기</button></form>
       </div>
+      {history&&selected&&<RankTrend items={history} device={selected.device}/>}
       {historyError?<p role="alert" className="mt-4 text-red-700">{historyError}</p>:history===null
         ?<p className="mt-4 text-gray-500">조회 중…</p>:history.length===0
-          ?<p className="mt-4 text-gray-500">기록된 순위 변동이 없습니다.</p>
+          ?<p className="mt-4 text-gray-500">아직 순위 변동이 없습니다. 첫 변동이 기록되면 그래프가 표시됩니다.</p>
           :<ul className="mt-3 divide-y divide-gray-100">{history.map(job=>{
             const change=job.report?.changes?.find(c=>c.device===selected?.device);
             return change&&<li className="py-3" key={job.id}>

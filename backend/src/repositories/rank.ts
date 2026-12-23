@@ -1,4 +1,4 @@
-import { badRequest } from '../lib/http.js';
+import { badRequest, notFound, HttpError } from '../lib/http.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2';
 import { execute, query, withTransaction } from '../db/pool.js';
@@ -227,4 +227,41 @@ export async function finish(id:number, token:string, report:RankReport) {
     await conn.execute('UPDATE rank_jobs SET report=?,finished_at=NOW(),lease_until=NULL WHERE id=?',[JSON.stringify(report),id]);
     return true;
   });
+}
+
+// 다운로드는 한 시점의 스냅샷을 사용한다. 토큰과 세션 정보는 조회하지 않는다.
+export function archive(id?:number) {
+  return withTransaction(async conn=>{
+    const args=id===undefined?[]:[id];
+    const [targets]=await conn.query<RowDataPacket[]>(`SELECT t.id,t.keyword,t.url,t.active,t.check_count AS checkCount,
+      COALESCE(t.last_checked_at,h.finished_at) AS lastCheckedAt,COALESCE(t.last_report,h.report) AS report
+      FROM rank_targets t LEFT JOIN rank_jobs h ON h.id=(SELECT id FROM rank_jobs WHERE target_id=t.id
+        AND finished_at IS NOT NULL AND t.last_checked_at IS NULL ORDER BY id DESC LIMIT 1)
+      ${id===undefined?'':'WHERE t.id=?'} ORDER BY t.id`,args);
+    if (id!==undefined && !targets.length) throw notFound('추적 대상');
+    const [jobs]=await conn.query<RowDataPacket[]>(`SELECT target_id AS targetId,finished_at AS finishedAt,report
+      FROM rank_jobs WHERE finished_at IS NOT NULL AND target_id IS NOT NULL
+      ${id===undefined?'':'AND target_id=?'} ORDER BY target_id,finished_at DESC,id DESC`,args);
+    const [tasks]=await conn.query<RowDataPacket[]>(`SELECT target_id AS targetId,round_no AS roundNo,device,
+      IF(state='RUNNING' AND lease_until<=NOW(),'READY',state) AS state,
+      finished_at AS finishedAt,last_error AS error,link_check AS linkCheck FROM rank_tasks
+      ${id===undefined?'':'WHERE target_id=?'} ORDER BY target_id,round_no DESC,device`,args);
+    return {targets:targets as RankTarget[],jobs,tasks};
+  });
+}
+
+export function removeTarget(id:number) {
+  return withTransaction(async conn=>{
+    await lockRound(conn);
+    const [existing]=await conn.query<RowDataPacket[]>('SELECT id FROM rank_targets WHERE id=? FOR UPDATE',[id]);
+    if (!existing.length) throw notFound('추적 대상');
+    for (const table of ['rank_jobs','rank_tasks']) {
+      const [live]=await conn.query<RowDataPacket[]>(`SELECT id FROM ${table}
+        WHERE target_id=? AND finished_at IS NULL AND lease_until>NOW() LIMIT 1 FOR UPDATE`,[id]);
+      if (live.length) throw new HttpError(409,'진행 중인 검사가 끝난 뒤 삭제하세요.');
+    }
+    await conn.execute('DELETE FROM rank_tasks WHERE target_id=?',[id]);
+    await conn.execute('DELETE FROM rank_jobs WHERE target_id=?',[id]);
+    await conn.execute('DELETE FROM rank_targets WHERE id=?',[id]);
+  },'READ COMMITTED');
 }
