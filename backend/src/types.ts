@@ -9,7 +9,13 @@ export type MemberLevel = '새싹' | '눈팅러' | '단골' | '고수' | '성지
 export type MemberRole = '회원' | '판매자' | '운영진';
 
 export type BoardType = 'list' | 'deal' | 'gallery' | 'news' | 'spec' | 'plan';
-export type WriteMode = 'editor' | 'photo';
+/**
+ * 글쓰기 화면의 모양. **저장 형식(ProseMirror JSON)은 셋 다 같다.**
+ * - `editor` 일반 리치 에디터
+ * - `photo`  사진 중심 (중고장터)
+ * - `simple` 사진 + 간단한 글 (판매자 시세표) — 링크·표·본문 이미지를 막는다
+ */
+export type WriteMode = 'editor' | 'photo' | 'simple';
 export type ChipTier = '플래그십' | '준플래그십' | '중급' | '보급형';
 
 /** 비밀번호·이메일을 뺀 공개용 회원 정보 */
@@ -107,6 +113,10 @@ export interface Shop {
   area: string;
   ownerId: number | null;
   intro: string;
+  /** 글 아래에 붙는 매장 카카오톡 — 호스트가 묶여 있다 (`lib/shopLinks.ts`) */
+  kakaoUrl: string;
+  /** 글 아래에 붙는 사전승낙서 확인 주소 — `ictmarket.or.kr` 만 */
+  preconUrl: string;
   rating: number;
   reviewCount: number;
   verified: boolean;

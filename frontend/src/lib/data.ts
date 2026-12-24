@@ -90,6 +90,15 @@ export async function getShopBySlug(slug: string) {
   return apiGetOrNull<{ shop: Shop; posts: Post[] }>(`/shops/${encodeURIComponent(slug)}`);
 }
 
+/**
+ * 로그인한 판매자의 매장 (없으면 null).
+ *
+ * 승인 전이거나 판매자가 아니면 null 이다 — 화면에서 그 경우를 따로 다뤄야 한다.
+ */
+export async function getMyShop(): Promise<Shop | null> {
+  return apiGetOrNull<Shop>('/my-shop');
+}
+
 /** 로그인한 회원 (안 했으면 null) */
 export async function getCurrentUser(): Promise<Me | null> {
   try {

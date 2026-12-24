@@ -105,3 +105,48 @@ export function fromPlainText(text: string) {
     ),
   };
 }
+
+/**
+ * 판매자 시세 글(`writeMode: 'simple'`)에 허락하지 않는 것이 들어 있는지 — 있으면 그 이름.
+ *
+ * ⚠️ **작성 화면에서 버튼을 뺀 것만으로는 막히지 않는다.** 본문 정본은 클라이언트가 보낸
+ *    ProseMirror JSON 이라, 요청을 직접 만들면 링크도 표도 그대로 들어간다. 막는 건 여기다 —
+ *    게시판 글쓰기 제한을 화면이 아니라 `POST /posts` 가 맡는 것과 같은 이유다.
+ *
+ * **링크를 막는 것이 핵심이다.** 시세 글 아래에 붙는 주소는 매장에 적어 둔 두 개뿐이고
+ * (`lib/shopLinks.ts` 가 호스트를 묶는다) 화면이 그린다. 본문에서 아무 데나 보낼 수 있으면
+ * 그 둘을 묶어 둔 의미가 없다.
+ *
+ * 이미지는 막지 않는다 — 맨 위 사진 업로더가 넣은 것이 같은 문서에 이미지 노드로 들어간다.
+ */
+export function findForbiddenNode(doc: unknown): string | null {
+  const BANNED_NODES: Record<string, string> = {
+    table: '표',
+    tableRow: '표',
+    tableCell: '표',
+    tableHeader: '표',
+    iframe: '영상',
+    youtube: '영상',
+  };
+
+  let found: string | null = null;
+
+  const walk = (node: unknown) => {
+    if (found || !node || typeof node !== 'object') return;
+    const n = node as { type?: string; marks?: { type?: string }[]; content?: unknown[] };
+
+    const banned = n.type ? BANNED_NODES[n.type] : undefined;
+    if (banned) {
+      found = banned;
+      return;
+    }
+    if (n.marks?.some((mark) => mark.type === 'link')) {
+      found = '링크';
+      return;
+    }
+    for (const child of n.content ?? []) walk(child);
+  };
+
+  walk(doc);
+  return found;
+}

@@ -10,6 +10,8 @@ interface ShopRow extends RowDataPacket {
   area: string;
   owner_id: number | null;
   intro: string;
+  kakao_url: string;
+  precon_url: string;
   rating: string;
   review_count: number;
   verified: number;
@@ -23,6 +25,8 @@ const toShop = (row: ShopRow): Shop => ({
   area: row.area,
   ownerId: row.owner_id,
   intro: row.intro,
+  kakaoUrl: row.kakao_url,
+  preconUrl: row.precon_url,
   // DECIMAL 은 드라이버가 문자열로 준다
   rating: Number(row.rating),
   reviewCount: row.review_count,
@@ -64,4 +68,27 @@ export async function createShop(input: NewShop): Promise<number> {
     [input.slug, input.name, input.region, input.area, input.ownerId],
   );
   return result.insertId;
+}
+
+/**
+ * 매장이 자기 정보를 고친다 — 소개와 글 아래 붙는 링크 두 개.
+ *
+ * ⚠️ **주소는 반드시 `lib/shopLinks.ts` 를 거친 값을 넣는다.** 여기서 검사하지 않는다 —
+ *    저장소는 형식을 모르는 자리이고, 검사를 두 군데 두면 한쪽만 고치게 된다.
+ */
+export interface ShopPatch {
+  intro?: string;
+  kakaoUrl?: string;
+  preconUrl?: string;
+}
+
+export async function updateShop(id: number, patch: ShopPatch): Promise<void> {
+  const sets: string[] = [];
+  const params: unknown[] = [];
+  if (patch.intro !== undefined) (sets.push('intro = ?'), params.push(patch.intro));
+  if (patch.kakaoUrl !== undefined) (sets.push('kakao_url = ?'), params.push(patch.kakaoUrl));
+  if (patch.preconUrl !== undefined) (sets.push('precon_url = ?'), params.push(patch.preconUrl));
+  if (sets.length === 0) return;
+  params.push(id);
+  await execute(`UPDATE shops SET ${sets.join(', ')} WHERE id = ?`, params);
 }

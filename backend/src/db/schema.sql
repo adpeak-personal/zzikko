@@ -101,6 +101,8 @@ CREATE TABLE shops (
   area         VARCHAR(60)  NOT NULL,
   owner_id     INT UNSIGNED NULL,
   intro        VARCHAR(200) NOT NULL DEFAULT '',
+  kakao_url    VARCHAR(300) NOT NULL DEFAULT '' COMMENT '매장 카카오톡 — open.kakao.com / pf.kakao.com 만',
+  precon_url   VARCHAR(300) NOT NULL DEFAULT '' COMMENT '사전승낙서 확인 — ictmarket.or.kr 만',
   rating       DECIMAL(2,1) NOT NULL DEFAULT 0.0,
   review_count INT UNSIGNED NOT NULL DEFAULT 0,
   verified     TINYINT(1)   NOT NULL DEFAULT 0,
@@ -134,7 +136,7 @@ CREATE TABLE boards (
   -- 목록을 그리는 방식
   type        ENUM('list','deal','gallery','news','spec','plan') NOT NULL DEFAULT 'list',
   -- 글 작성 화면
-  write_mode  ENUM('editor','photo') NOT NULL DEFAULT 'editor',
+  write_mode  ENUM('editor','photo','simple') NOT NULL DEFAULT 'editor',
   -- 말머리 (JSON 문자열 배열)
   categories  JSON         NULL,
   seller_only TINYINT(1)   NOT NULL DEFAULT 0,

@@ -1,11 +1,18 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { getBoardGroups, getCurrentUser } from '@/lib/data';
+import { getBoardGroups, getCurrentUser, getMyShop } from '@/lib/data';
 import { PageTitle } from '@/components/ui';
 import { PostForm } from './PostForm';
 import { PhotoForm } from './PhotoForm';
+import { SimpleForm } from './SimpleForm';
 
 export const metadata: Metadata = { title: '글쓰기' };
+
+const DESC: Record<string, string> = {
+  photo: '사진을 올리고 짧은 설명을 남겨주세요.',
+  simple: '시세표 사진을 올리고 조건을 적어주세요. 연락처는 매장 링크로 나갑니다.',
+  editor: '궁금한 건 물어보고, 알게 된 정보는 나눠주세요.',
+};
 
 export default async function WritePage({ searchParams }: { searchParams: Promise<{ board?: string }> }) {
   const me = await getCurrentUser();
@@ -13,6 +20,9 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
 
   const { board: boardSlug = 'qna' } = await searchParams;
   const boardGroups = await getBoardGroups();
+
+  // 판매자 시세 글 아래에 붙을 링크를 안내하려고 받아 둔다. 판매자가 아니면 null 이다
+  const shop = me.role === '판매자' ? await getMyShop() : null;
 
   // 어드민이 관리하는 게시판(IT 소식·스펙 비교·유심 요금제)은 글쓰기 대상이 아니고,
   // 판매자 전용 게시판은 판매자·운영진에게만, 관리자 전용 게시판은 운영진에게만 보여준다
@@ -38,15 +48,13 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
     <div>
       <PageTitle
         title="글쓰기"
-        desc={
-          board.writeMode === 'photo'
-            ? '사진을 올리고 짧은 설명을 남겨주세요.'
-            : '궁금한 건 물어보고, 알게 된 정보는 나눠주세요.'
-        }
+        desc={DESC[board.writeMode]}
       />
       {/* 게시판 설정(writeMode)에 따라 작성 화면이 갈린다 — 저장 형식은 같다 */}
       {board.writeMode === 'photo' ? (
         <PhotoForm boardGroups={writableGroups} board={board} />
+      ) : board.writeMode === 'simple' ? (
+        <SimpleForm boardGroups={writableGroups} board={board} shop={shop} />
       ) : (
         <PostForm boardGroups={writableGroups} board={board} canPostNotice={me.role === '운영진'} />
       )}

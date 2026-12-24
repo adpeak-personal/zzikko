@@ -629,6 +629,27 @@ const steps = [
          ADD COLUMN shop_id INT UNSIGNED NULL COMMENT '승인하면서 만든 매장 — 있으면 이미 판매자로 전환됐다'`,
     ],
   },
+  {
+    name: 'shops 카카오톡·사전승낙서 링크',
+    check: (c) => hasColumn(c, 'shops', 'kakao_url'),
+    sql: [
+      `ALTER TABLE shops
+         ADD COLUMN kakao_url  VARCHAR(300) NOT NULL DEFAULT '' COMMENT '매장 카카오톡 — open.kakao.com / pf.kakao.com 만',
+         ADD COLUMN precon_url VARCHAR(300) NOT NULL DEFAULT '' COMMENT '사전승낙서 확인 — ictmarket.or.kr 만'`,
+    ],
+  },
+  {
+    name: "boards.write_mode 에 'simple' — 판매자 시세 글 작성 화면",
+    // ENUM 에 값이 들어 있는지는 칸 타입을 봐야 안다 (hasColumn 으로는 모른다)
+    check: async (c) => {
+      const [rows] = await c.query("SHOW COLUMNS FROM boards LIKE 'write_mode'");
+      return Boolean(rows[0]?.Type?.includes("'simple'"));
+    },
+    sql: [
+      `ALTER TABLE boards
+         MODIFY COLUMN write_mode ENUM('editor','photo','simple') NOT NULL DEFAULT 'editor'`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

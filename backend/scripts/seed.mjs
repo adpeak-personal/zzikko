@@ -35,6 +35,8 @@ const BOARD_GROUPS = [
         name: '성지 시세표',
         description: '지역별 판매자가 올리는 오늘의 가입 조건',
         type: 'list',
+        // 사진 업로더 + 간단한 에디터. 링크·표는 서버가 막는다 (CLAUDE.md '판매자 시세 글쓰기')
+        writeMode: 'simple',
         categories: ['서울', '경기·인천', '부산', '대구', '대전', '광주', '강원', '제주'],
         sellerOnly: 1,
       },

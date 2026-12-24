@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronRight, Eye, List, MessageCircle, Store } from 'lucide-react';
+import { ChevronRight, Eye, List, MessageCircle, ShieldCheck, Store } from 'lucide-react';
 import { apiGet, apiGetOrNull } from '@/lib/api.server';
 import { SITE_URL, articleOg } from '@/lib/seo';
 import { getBoard, getComments, getCurrentUser, getPost, getPosts, getShops } from '@/lib/data';
-import type { Chipset, DealInfo, NewsArticle, PhoneSpec } from '@/lib/types';
+import type { Chipset, DealInfo, NewsArticle, PhoneSpec, Shop } from '@/lib/types';
 import { PostBody } from '@/components/board/PostBody';
 import { CommentSection } from '@/components/board/CommentSection';
 import { LikeButton } from '@/components/board/LikeButton';
@@ -164,11 +164,14 @@ export default async function PostPage({ params }: Params) {
   const [comments, me, shops, related] = await Promise.all([
     getComments(post.id),
     getCurrentUser(),
-    post.deal ? getShops() : Promise.resolve([]),
+    // 시세 글은 `deal` 이 매장을 가리키지만, 판매자가 쓴 글이면 **글쓴이의 매장**으로도 찾는다 —
+    // 글 아래 카카오톡·사전승낙서 링크를 그 매장에서 가져오기 때문이다
+    post.deal || post.author?.shopId ? getShops() : Promise.resolve([]),
     getPosts({ boardSlug: post.boardSlug, size: 6 }),
   ]);
 
-  const shop = post.deal ? shops.find((item) => item.id === post.deal!.shopId) : undefined;
+  const shopId = post.deal?.shopId ?? post.author?.shopId ?? null;
+  const shop = shopId ? shops.find((item) => item.id === shopId) : undefined;
   const others = related.items.filter((item) => item.id !== post.id).slice(0, 5);
   const author = post.author;
 
@@ -229,6 +232,8 @@ export default async function PostPage({ params }: Params) {
         <div className="px-6 py-7">
           <PostBody post={post} />
         </div>
+
+        {shop && <ShopLinks shop={shop} />}
 
         {shop && (
           <Link
@@ -308,6 +313,43 @@ function DealSpec({ deal }: { deal: DealInfo }) {
       <p className="bg-gray-50 px-5 py-3 text-xs leading-relaxed text-gray-500">
         방문 전 매장에 다시 확인하세요. 요금제 유지 기간과 부가서비스 해지일을 꼭 메모해 두세요.
       </p>
+    </div>
+  );
+}
+
+/**
+ * 매장이 등록해 둔 링크 두 개 — 글 본문 바로 아래.
+ *
+ * ⚠️ **글이 아니라 매장에서 가져온다.** 글마다 받으면 카톡 주소를 바꿨을 때 지난 글이 전부
+ *    죽은 링크로 남는다. 주소의 호스트는 저장할 때 서버가 묶어 둔다(`lib/shopLinks.ts`).
+ *
+ * 사전승낙서는 **이동통신 판매점이 표시해야 하는 것**이라, 있으면 숨기지 않고 보여준다.
+ */
+function ShopLinks({ shop }: { shop: Shop }) {
+  if (!shop.kakaoUrl && !shop.preconUrl) return null;
+
+  return (
+    <div className="mx-6 mb-4 flex flex-wrap gap-2">
+      {shop.kakaoUrl && (
+        <a
+          href={shop.kakaoUrl}
+          target="_blank"
+          rel="nofollow noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#fee500] px-4 py-2.5 text-sm font-bold text-[#3c1e1e] hover:brightness-95"
+        >
+          <MessageCircle size={16} /> 카카오톡 문의
+        </a>
+      )}
+      {shop.preconUrl && (
+        <a
+          href={shop.preconUrl}
+          target="_blank"
+          rel="nofollow noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+        >
+          <ShieldCheck size={16} /> 사전승낙서 확인
+        </a>
+      )}
     </div>
   );
 }

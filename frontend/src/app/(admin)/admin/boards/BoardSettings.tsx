@@ -30,9 +30,17 @@ const CONTENT_ADMIN = {
 /** 글이 아니라 어드민에서 관리하는 콘텐츠를 쓰는 형식 */
 const CONTENT_TYPES: BoardType[] = ['news', 'spec', 'plan'];
 
+/** 목록 한 줄에 들어갈 짧은 이름 */
+const WRITE_MODE_SHORT: Record<WriteMode, string> = {
+  editor: '에디터',
+  photo: '사진 업로더',
+  simple: '판매자 시세',
+};
+
 const WRITE_MODE_LABEL: Record<WriteMode, string> = {
   editor: '에디터 (서식·표·본문 이미지)',
   photo: '사진 업로더 (사진 + 글만)',
+  simple: '판매자 시세 (사진 + 간단한 글, 링크·표 금지)',
 };
 
 /** 말머리 입력 — 칩으로 보여주고 Enter 로 추가 */
@@ -161,7 +169,7 @@ function BoardCard({ board, move }: { board: AdminBoard; move: Move }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-gray-900">{board.name}</span>
             <span className="mt-0.5 block truncate text-xs text-gray-400">
-              /{board.slug} · {TYPE_LABEL[board.type]} · {board.writeMode === 'photo' ? '사진 업로더' : '에디터'}
+              /{board.slug} · {TYPE_LABEL[board.type]} · {WRITE_MODE_SHORT[board.writeMode]}
               {board.categories?.length ? ` · 말머리 ${board.categories.length}개` : ' · 말머리 없음'}
               {board.sellerOnly ? ' · 판매자 전용' : ''}
               {board.adminOnly ? ' · 관리자 전용' : ''}

@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { notFound, parse, tooManyRequests } from '../lib/http.js';
-import { requireAdmin } from '../lib/auth.js';
+import { badRequest, forbidden, notFound, parse, tooManyRequests } from '../lib/http.js';
+import { requireAdmin, requireAuth } from '../lib/auth.js';
 import * as seller from '../lib/seller.js';
+import { checkKakaoUrl, checkPreconUrl } from '../lib/shopLinks.js';
 import * as applications from '../repositories/sellerApplications.js';
+import * as shops from '../repositories/shops.js';
 
 /**
  * 판매자 입점 신청.
@@ -16,6 +18,13 @@ import * as applications from '../repositories/sellerApplications.js';
 
 const REGIONS = ['서울', '경기·인천', '부산', '대구', '대전', '광주', '강원', '제주'] as const;
 const STATUSES = ['신청', '연락중', '승인', '보류'] as const;
+
+/** 판매자가 자기 매장에서 고칠 수 있는 것. 이름·지역은 운영진이 정한다 */
+const myShopSchema = z.object({
+  intro: z.string().trim().max(200).optional(),
+  kakaoUrl: z.string().trim().max(300).optional(),
+  preconUrl: z.string().trim().max(300).optional(),
+});
 
 /**
  * 받는 것은 다섯 가지뿐이다 (2026-12-24). 취급 통신사·지금 올리는 곳·하고 싶은 말은 뺐다 —
@@ -120,5 +129,42 @@ export default async function sellerRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     await applications.deleteApplication(id);
     return { ok: true };
+  });
+
+  /* ────────────── 내 매장 (판매자 본인) ────────────── */
+
+  /**
+   * 판매자가 자기 매장 정보를 본다. **어드민이 아니라 매장 주인이 쓰는 길이다.**
+   *
+   * 매장이 없으면 404 — 승인 전이거나(가입 대기) 판매자가 아닌 것이다.
+   */
+  app.get('/my-shop', { preHandler: requireAuth }, async (request) => {
+    const shop = await shops.getShopByOwner(request.user!.id);
+    if (!shop) throw notFound('매장');
+    return shop;
+  });
+
+  /**
+   * 매장 소개와 글 아래 붙는 링크 두 개를 고친다.
+   *
+   * ⚠️ **주소는 호스트가 묶여 있다**(`lib/shopLinks.ts`). 시세 글 에디터에서 링크 버튼을 뺀
+   *    이유가 매장이 아무 데나 보내지 못하게 하려는 것인데, 이 칸이 열려 있으면 같은 통로가 된다.
+   */
+  app.patch('/my-shop', { preHandler: requireAuth }, async (request) => {
+    const shop = await shops.getShopByOwner(request.user!.id);
+    if (!shop) throw forbidden('매장이 등록된 판매자만 쓸 수 있습니다.');
+
+    const input = parse(myShopSchema, request.body);
+    try {
+      await shops.updateShop(shop.id, {
+        intro: input.intro,
+        kakaoUrl: input.kakaoUrl === undefined ? undefined : checkKakaoUrl(input.kakaoUrl),
+        preconUrl: input.preconUrl === undefined ? undefined : checkPreconUrl(input.preconUrl),
+      });
+    } catch (error) {
+      // 주소 형식·호스트 오류는 사람이 고칠 수 있는 것이라 그대로 알려 준다
+      throw badRequest(error instanceof Error ? error.message : '저장하지 못했습니다.');
+    }
+    return shops.getShopByOwner(request.user!.id);
   });
 }

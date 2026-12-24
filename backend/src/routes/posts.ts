@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, forbidden, notFound, parse } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
-import { collectImages, isEmptyDoc } from '../lib/editor.js';
+import { collectImages, findForbiddenNode, isEmptyDoc } from '../lib/editor.js';
 import { toStored } from '../lib/storage.js';
 import { ensureThumbnail } from '../lib/thumbnail.js';
 import * as uploads from '../repositories/uploads.js';
@@ -22,6 +22,18 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   size: z.coerce.number().int().min(1).max(50).default(15),
 });
+
+/**
+ * `writeMode: 'simple'` 게시판(판매자 시세표)에는 링크·표·영상을 받지 않는다.
+ *
+ * ⚠️ **화면에서 버튼을 뺀 것과 따로 있어야 한다.** 본문 정본은 클라이언트가 보낸 JSON 이라
+ *    요청을 직접 만들면 그대로 들어간다 — 게시판 글쓰기 제한과 같은 구조다.
+ */
+function guardSimple(writeMode: string, contentJson: unknown) {
+  if (writeMode !== 'simple') return;
+  const found = findForbiddenNode(contentJson);
+  if (found) throw badRequest(`이 게시판 글에는 ${found}를 넣을 수 없습니다.`);
+}
 
 const dealSchema = z.object({
   model: z.string().trim().min(1).max(60),
@@ -105,6 +117,7 @@ export default async function postRoutes(app: FastifyInstance) {
       throw forbidden('운영진만 글을 쓸 수 있는 게시판입니다.');
     }
     if (isEmptyDoc(input.contentJson)) throw badRequest('내용을 입력해주세요.');
+    guardSimple(board.writeMode, input.contentJson);
 
     // 시세 글은 글쓴이의 매장으로 자동 연결한다 — 남의 매장 이름으로 올리지 못하게
     let deal;
@@ -158,6 +171,11 @@ export default async function postRoutes(app: FastifyInstance) {
     if (!canEdit(request.user!, post.authorId)) throw forbidden('수정 권한이 없습니다.');
     if (input.contentJson !== undefined && isEmptyDoc(input.contentJson)) {
       throw badRequest('내용을 입력해주세요.');
+    }
+    // ⚠️ 등록할 때만 막으면 **쓴 뒤에 고치면서** 링크를 넣을 수 있다
+    if (input.contentJson !== undefined) {
+      const board = await boards.getBoard(post.boardSlug);
+      if (board) guardSimple(board.writeMode, input.contentJson);
     }
 
     await posts.updatePost(id, input);
