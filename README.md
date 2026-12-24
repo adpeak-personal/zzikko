@@ -1,136 +1,53 @@
 # 찍고 (zzikko)
 
-우리 동네 휴대폰 성지 시세와 이웃의 경험을 나누는 **네이버 카페형 커뮤니티**.
+**알뜰폰, 휴대폰, 인터넷 생활 기반 초특가 플랫폼**
 
-| 폴더 | 스택 | 상태 |
-| --- | --- | --- |
-| `frontend` | Next.js 16 (App Router) · React 19 · Tailwind 4 · TypeScript | 화면 구성 완료 (더미 데이터) |
-| `backend` | Fastify 5 · TypeScript | 예정 |
-| `app` | Flutter | 예정 |
+👉 **[zzikko.co.kr](https://zzikko.co.kr)**
 
-웹과 앱이 같은 `/api/v1` REST API 를 쓰는 구조로 간다. 화면은 `frontend/src/lib/data.ts` 한 곳에서만
-데이터를 읽으므로, 백엔드가 붙으면 그 파일만 fetch 로 바꾸면 된다.
+알뜰폰·SKT 유심 요금제와 지역별 휴대폰 성지 시세, 갤럭시·아이폰 기종 비교와 통신 소식을
+한곳에 모았습니다. 휴대폰을 싸게 사려고 매번 흩어진 정보를 뒤지지 않아도 되게 만드는 것이 목표입니다.
 
-## 실행
+## 무엇을 볼 수 있나
+
+| | |
+| --- | --- |
+| 📍 **[지역별 휴대폰 성지 시세](https://zzikko.co.kr/sise)** | 수원·부천·용인 등 지역마다 기종별 할부원금을 표로 정리합니다 |
+| 📱 **[유심 요금제](https://zzikko.co.kr/board/usim)** | 알뜰폰 요금제를 통신망·데이터·가격으로 비교합니다. **할인이 끝난 뒤 요금**까지 같이 적습니다 |
+| ⚖️ **[기종 비교](https://zzikko.co.kr/compare)** | 갤럭시·아이폰을 사양과 출고가로 나란히 놓고 봅니다 |
+| 📰 **[IT 소식](https://zzikko.co.kr/board/news)** | 새 기종과 통신 정책 소식 |
+| 🏪 **[판매자](https://zzikko.co.kr/seller)** | 시세를 올리는 매장 목록 |
+| 📖 **[이용 안내](https://zzikko.co.kr/guide)** | 처음 오신 분을 위한 안내 |
+
+### 게시판
+
+| 대분류 | 게시판 |
+| --- | --- |
+| 공지 & 안내 | [공지사항](https://zzikko.co.kr/board/notice) · [가입인사](https://zzikko.co.kr/board/greeting) |
+| 휴대폰 | [성지 시세표](https://zzikko.co.kr/board/deals) · [IT 소식](https://zzikko.co.kr/board/news) · [스펙 비교](https://zzikko.co.kr/board/specs) · [유심 요금제](https://zzikko.co.kr/board/usim) |
+| 커뮤니티 | [질문·답변](https://zzikko.co.kr/board/qna) · [이용 후기](https://zzikko.co.kr/board/review) · [자유게시판](https://zzikko.co.kr/board/free) |
+| 장터 & 생활 | [인터넷·결합](https://zzikko.co.kr/board/internet) |
+
+시세표는 매장이 올리고, **사람이 숫자를 확인한 뒤** 공개합니다. 가격은 할부원금 기준이며
+음수는 페이백입니다.
+
+---
+
+## 개발
+
+| 폴더 | 스택 |
+| --- | --- |
+| `frontend` | Next.js 16 (App Router) · React 19 · Tailwind 4 · TypeScript |
+| `backend` | Fastify 5 · TypeScript · MySQL |
+| `app` | Flutter (예정) |
+
+웹과 앱이 같은 `/api/v1` REST API 를 쓴다. 화면에 보이는 데이터는 전부 DB 에서 온다.
 
 ```sh
-cd frontend
-npm install
-npm run dev     # http://localhost:4050
+cd backend && npm install && npm run dev    # http://localhost:4080
+cd frontend && npm install && npm run dev   # http://localhost:4050
 ```
 
-`npm run typecheck`, `npm run build` 로 검증한다.
+`npm run typecheck`, `npm run build` 로 검증한다. 스키마를 바꿀 때는
+`backend/scripts/migrate.mjs` 에 한 칸 더하고 `npm run db:migrate -- --yes`.
 
-> 포트: 프론트 **4050**, 백엔드 **4080** 예정. (다른 프로젝트가 3000·4000·4100 을 쓰고 있어 겹치지 않게 잡았다.)
-
-## 화면
-
-| 주소 | 내용 |
-| --- | --- |
-| `/` | 홈 — 배너, 공지, 방금 올라온 시세, 인기글, 게시판별 최신글, 중고장터 |
-| `/board/[slug]` | 게시판. 소분류의 `type` 에 따라 목록/시세표/갤러리로 다르게 그린다 |
-| `/board/[slug]/[id]` | 글 상세. 시세 글이면 가입 조건 표가 함께 나온다 |
-| `/write` | 글쓰기 — 게시판 설정에 따라 에디터 / 사진 업로더 (저장은 백엔드 연결 후) |
-| `/search`, `/mypage`, `/guide` | 검색, 마이페이지, 이용 안내 |
-| `/admin` | 어드민 대시보드 (**인증 없음** — 배포 전 권한 검사 필요) |
-| `/admin/boards` | 게시판 이름·형식·말머리 관리 |
-| `/admin/news`, `/admin/specs` | IT 소식 기사 / 기종 사양 등록·수정·삭제 |
-| `/admin/rank` | 네이버 PC·모바일 검색의 페이지와 문서 순위 기록 |
-
-## 네이버 순위 검사
-
-`backend`에서 `node scripts/migrate.mjs --yes --rank-only`를 실행하면 검사 대기열과 모바일 기기 50종을 등록한다. PC 작업기에는 Chrome과 `py/blog_writer/requirements.txt`의 Playwright가 필요하다.
-
-운영진으로 로그인한 세션의 `zzikko_session` 값을 작업기 환경변수 `ZZIKKO_RANK_SESSION`에 설정하고, `py` 폴더에서 실행한다.
-
-```powershell
-blog_writer/.venv/Scripts/python.exe rank_runner.py --server http://localhost:4080
-```
-
-`/admin/rank`에 등록한 작업을 처리하고 결과를 저장한다. 작업기는 PC부터 검색한 뒤, DB에서 직전과 다른 User-Agent를 골라 모바일로 검색한다. 첫 화면에서 각각 2~4초 기다리고 최대 9페이지까지 확인한다. `--device`로 모바일 기기를 고정할 수 있고, `--once`를 붙이면 최대 한 건을 처리한다. 서버 연결 없이 한 건을 확인하려면 `--keyword "검색어" --url "글 주소"`를 사용한다.
-
-추적 대상은 프로그램이 켜져 있는 동안 검사 완료 10분 뒤부터 다시 대기열에 들어간다. 화면에는 키워드와 URL 조합마다 최신 결과 한 줄과 PC·모바일 검사를 모두 완료한 횟수를 표시한다. **기록 보기**에서 해당 기기의 마지막 정상 순위와 달라진 기록을 확인한다.
-
-## 게시판 구성 (대분류 → 소분류)
-
-| 대분류 | 소분류 | 말머리 |
-| --- | --- | --- |
-| 📢 공지 & 안내 | 공지사항, 가입인사 | — |
-| 📱 휴대폰 | **성지 시세표**(판매자 전용), **IT 소식**(매거진), **스펙 비교**(기종 DB) | 시세표 말머리는 지역(서울·경기·인천·부산…) |
-| 💬 커뮤니티 | 질문·답변, 이용 후기, 자유게시판 | 가입조건·요금제·기기선택 / 좋았어요·아쉬웠어요·주의 |
-| 🛒 장터 & 생활 | 중고장터(갤러리), 인터넷·결합 | 공기계·액세서리·나눔 / 신규·재약정·결합 |
-
-소분류마다 목록을 그리는 방식(`Board.type`)을 고를 수 있다.
-
-- `list` — 일반 게시판 (기본값)
-- `deal` — 시세표. 기종·통신사·할부원금을 목록에서 바로 비교한다
-- `gallery` — 썸네일 격자
-- `news` — 매거진. 대표 기사 + 카드 격자. **글이 아니라 어드민에서 관리하는 기사**를 보여준다
-- `spec` — 기종 사양. 카드 목록에서 최대 3대를 골라 나란히 비교한다. **어드민에서 관리**
-
-예를 들어 성지 시세표를 시세표 형태로 바꾸려면 `frontend/src/data/mock.ts` 에서
-해당 게시판의 `type: 'list'` 를 `'deal'` 로만 바꾸면 된다.
-
-새 게시판도 `boardGroups` 에 추가하면 사이드바·모바일 메뉴·자주 쓰는 메뉴가 모두 따라간다.
-
-## 에디터 · 사진 업로더
-
-abyssblue 에서 가져온 두 모듈이다. 각각 폴더 하나로 독립돼 있고, 프로젝트에 묶이는 건
-`uploadImage` prop 하나뿐이다.
-
-- `src/components/editor` — Tiptap 기반 위지윅. 서식·정렬·표·링크·본문 이미지(드래그로 크기 조절)·HTML 직접 편집.
-  저장 정본은 **ProseMirror JSON** 이고, HTML 은 백엔드가 같은 스키마(`editor/schema.ts`)로 파생시킨다.
-- `src/components/photo-uploader` — 사진 여러 장 업로드 + 끌어서 순서 변경(@dnd-kit). 첫 장이 대표 사진.
-
-게시판의 `writeMode` 로 어느 화면을 쓸지 정한다 (`editor` 기본 / `photo`). 어느 쪽으로 써도
-저장 형식이 같아서 나중에 바꿔도 기존 글은 그대로 보인다.
-
-> **업로드는 아직 데모다.** `src/lib/upload.ts` 가 브라우저 임시 URL(`URL.createObjectURL`)을 돌려주므로
-> 새로고침하면 사라진다. 백엔드가 붙으면 이 함수만 실제 업로드로 바꾸면 된다.
-
-## IT 소식 · 스펙 비교
-
-다른 게시판과 달리 **회원 글이 아니라 어드민이 관리하는 콘텐츠**다. 그래서 글쓰기 버튼·말머리 칩·
-페이지 번호·게시판 검색이 없고, 화면도 매거진 / 기종 카드로 따로 그린다.
-
-- 데이터: `src/data/content.ts` (초기값) → `src/lib/content-store.ts` (조회·수정)
-- 화면: `src/components/news/*`, `src/components/specs/*`
-- 비교표와 상세의 항목은 `components/specs/spec-rows.ts` 한 곳에서 정의한다 — 항목을 추가할 때 **비교 규칙**도 같이 정한다
-
-### 비교 규칙
-
-| 규칙 | 뜻 | 항목 |
-| --- | --- | --- |
-| `higher` | 클수록 낫다 | 주사율, 메모리, 배터리, 충전, 후면 카메라 |
-| `lower` | 작을수록 낫다 | 출고가, 무게 |
-| `tier` | 칩셋 등급으로 비교 | 칩셋 |
-| `neutral` | 우열 없이 차이만 | 화면 크기 |
-| `none` | 비교 안 함 | 출시, 저장공간, 전면 카메라 |
-
-- 표시용 문자열(`battery: '4000mAh'`)과 비교용 숫자(`batteryMah: 4000`)를 나눠 저장한다.
-  문장에서 숫자를 긁어내면 표기가 조금만 달라져도 깨지기 때문이다. 숫자가 0이면 그 항목은 비교에서 빠진다.
-- **칩셋은 따로 관리한다**(`Chipset`). 같은 칩을 여러 기종이 쓰고, 벤치 점수는 종류에 따라 순위가 뒤집히며
-  같은 칩이라도 기기 발열 설계에 따라 성능이 달라서 **4단계 등급**(플래그십·준플래그십·중급·보급형)으로만 비교한다.
-  등급이 같으면 '동급'으로 표시하고 서열을 매기지 않는다.
-- 우세 표시는 색만 쓰지 않는다 — 옅은 배경 + 굵은 글씨 + 체크 아이콘을 함께 쓴다.
-
-> **아직 이 브라우저에만 저장된다** (localStorage). 어드민에서 고치면 사이트에 바로 반영되지만
-> 다른 사람에게는 보이지 않는다. 백엔드가 붙으면 `content-store.ts` 만 API 호출로 바꾸면 된다.
-
-## 디자인
-
-- 브랜드 색 `#fa6038` 를 `zz-50 ~ zz-950` 스케일로 쓴다 (`frontend/src/app/globals.css` 의 `@theme`).
-- 로고는 살짝 기울어진 체크마크 + 워드마크 (`components/layout/Logo.tsx`).
-- 판매자·인증 표시는 초록(`shop-*`), 통신사는 각 사 색을 따른다.
-- 본문 기본 15px, 제목은 굵고 큼직하게. 카드 모서리는 `rounded-2xl`.
-
-## 다음 할 일
-
-1. `backend` — Fastify + zod 로 `/api/v1` (게시글·댓글·매장·시세) 작성
-2. 회원/로그인, 댓글 저장, 판매자 인증 흐름
-3. 이미지 업로드(개통 인증·장터 썸네일) — 지금은 그라디언트로 대체
-4. `app` — Flutter 클라이언트
-
-## 참고
-
-현재 게시글·판매자·시세·평점은 모두 **예시 데이터**이며 실제 매장 정보나 판매 조건이 아니다.
+작업할 때 지킬 것과 각 기능의 배경은 **[CLAUDE.md](CLAUDE.md)** 에 있다.
