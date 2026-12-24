@@ -68,9 +68,11 @@ const ReportSchema = z.object({
 });
 
 /** 가격을 사람이 읽는 말로. 음수는 페이백이다. */
-const money = (price: number) => (price < 0 ? `${Math.abs(price)}만원 페이백` : `할부원금 ${price}만원`);
+const money = (price: number) =>
+  price < 0 ? `${Math.abs(price)}만원 페이백` : price === 0 ? '할부원금 0원' : `할부원금 ${price}만원`;
 
-const short = (joinType: string) => (joinType === '번호이동' ? '번이' : joinType === '기기변경' ? '기변' : '신규');
+/** 기종 이름에 용량까지. 용량을 빼고 넘기면 글에서 256 과 512 값이 섞인다. */
+const nameOf = (row: { model: string; storage: string }) => (row.storage ? `${row.model} ${row.storage}` : row.model);
 
 export interface WriteInput {
   /** 시 단위까지 들어온다 — '수원', '부천', '강남' */
@@ -159,6 +161,13 @@ function buildPrompt(input: WriteInput): string {
     '- 어떤 기종이 새 것인지 인기인지는 이름으로 판단해도 된다. 다만 **가격·사양 숫자는 주어진 것만** 쓴다.',
     '- 특정 매장을 광고하지 마라. 매장 이름은 모른다.',
     '- 음수는 페이백이다. -30 은 "30만원 페이백", 손님이 돈을 받는 것이다.',
+    '- **기종 값을 말할 때는 용량까지 적는다**(용량이 적힌 기종). 같은 기종도 용량마다 값이 다르다.',
+    '- "이 기종은 얼마"라고 쓸 값은 아래 **가장 싼 조건** 목록의 값이다. 변화 목록의 값은 그 통신사·가입유형 한 칸의 값일 뿐이다.',
+    '- "S26 시리즈가 페이백"처럼 묶어 말하려면 그 시리즈가 **전부** 그래야 한다. 아니면 기종 이름을 하나씩 적는다.',
+    '- 이 시세 밖의 것과 견주지 마라. "이 정도는 흔치 않다", "예년보다 싸다" 는 근거가 없는 말이다.',
+    '- 읽는 사람은 아래 목록을 못 본다. "목록", "괄호", "칸 옆" 처럼 이 지시문을 가리키는 말을 쓰지 마라.',
+    '  이름을 어떻게 적는지, 음수가 무슨 뜻인지 같은 **글 쓰는 규칙도 본문에 옮기지 마라.** 규칙은 지키기만 한다.',
+    '- "요즘 문의가 늘었다" 처럼 주어지지 않은 일을 지어내지 마라.',
     '- 링크를 글에 쓰지 마라. 화면이 알아서 붙인다.',
     '- **자료가 없다는 말을 글에 쓰지 마라.** "제가 가진 자료로는 말씀드릴 수 없다" 같은 문장은',
     '  읽는 사람에게 아무 쓸모가 없다. 쓸 게 없으면 그냥 그 얘기를 안 하면 된다.',
@@ -166,9 +175,11 @@ function buildPrompt(input: WriteInput): string {
     `## ${datedOn} ${region} 시세 — 기종별 가장 싼 조건`,
   );
 
-  for (const row of lowest.slice(0, 16)) {
-    const conditions = row.conditions.map((c) => `${c.carrier} ${short(c.joinType)}, ${c.plan} 요금제`);
-    lines.push(`- ${row.model} ${row.storage}: ${money(row.price)} (${conditions.join(' / ')})`);
+  // ⚠️ 자르지 말 것. 싼 순서로 16개만 넘기던 동안 비싼 폴더블이 통째로 빠져서,
+  //    모델이 변화 목록에 있던 LG U+ 값(86)을 최저가라고 썼다(실제 최저가는 KT 74).
+  for (const row of lowest) {
+    const conditions = row.conditions.map((c) => `${c.carrier} ${c.joinType}`);
+    lines.push(`- ${nameOf(row)}: ${money(row.price)} (${conditions.join(' / ')})`);
   }
   if (lowest.some((row) => row.conditions.length > 1)) {
     lines.push('', '괄호 안에 조건이 "/" 로 둘 이상 적힌 기종은 **값이 똑같은 것**이다. 하나만 싸다고 쓰지 말고 모두 말해라.');
@@ -177,13 +188,16 @@ function buildPrompt(input: WriteInput): string {
   const payback = lowest.filter((row) => row.price < 0);
   const paid = lowest.filter((row) => row.price >= 0);
   if (payback.length) {
-    lines.push('', `페이백으로 나온 기종 ${payback.length}개: ${payback.map((r) => r.model).join(', ')}`);
+    // 용량만 다른 줄을 따로 세면 같은 기종을 두 번 센 "페이백 기종 8개" 가 된다
+    const models = new Set(payback.map((row) => row.model));
+    const split = payback.length > models.size ? ` (용량까지 나누면 ${payback.length}개)` : '';
+    lines.push('', `페이백으로 나온 기종은 ${models.size}종${split}이다: ${payback.map(nameOf).join(', ')}`);
   }
   if (paid.length > 1) {
     const cheapest = paid[0]!;
     const dearest = paid[paid.length - 1]!;
     lines.push(
-      `할부원금이 붙는 기종은 ${cheapest.model}(${cheapest.price}만원)부터 ${dearest.model}(${dearest.price}만원)까지다.`,
+      `할부원금이 붙는 기종은 ${nameOf(cheapest)}(${money(cheapest.price)})부터 ${nameOf(dearest)}(${money(dearest.price)})까지다.`,
     );
   }
 
@@ -198,15 +212,19 @@ function buildPrompt(input: WriteInput): string {
   }
   if (wins.length) {
     lines.push(
-      `- 기종 ${lowest.length}개 가운데 그 통신사가 가장 싼 기종은 ${wins.map((w) => `${w.carrier} ${w.count}개`).join(' · ')} 다.` +
+      `- 용량까지 나눈 ${lowest.length}개 항목 가운데 그 통신사가 가장 싼 항목은 ${wins.map((w) => `${w.carrier} ${w.count}개`).join(' · ')} 다.` +
         (wins.reduce((sum, w) => sum + w.count, 0) > lowest.length ? ' 값이 같으면 양쪽에 다 셌다.' : ''),
     );
   }
-  lines.push(
-    '- 요금제는 기종마다 다르게 붙어 있다(위 목록 괄호 안). 싼 값에는 그만한 요금제 조건이 따라붙는다.',
-  );
+  const plans = plansByCarrier(rows);
+  if (plans.length) {
+    lines.push('- 이 값에 붙는 요금제. 여기 적힌 대로만 쓰고, 싼 값에는 이 요금제 조건이 따라붙는다고 알려 준다:');
+    for (const plan of plans) lines.push(`  - ${plan}`);
+  }
 
-  if (note) lines.push('', '## 시세표에 적힌 조건', note);
+  if (note) {
+    lines.push('', '## 시세표에 적힌 조건', note, '통신사를 따로 적지 않은 조건은 **세 통신사 모두**에 해당한다.');
+  }
 
   if (comparison && previousDate) {
     lines.push(
@@ -219,7 +237,7 @@ function buildPrompt(input: WriteInput): string {
     for (const change of comparison.changes.slice(0, 10)) {
       const dir = change.delta < 0 ? '손님에게 유리해짐' : '불리해짐';
       lines.push(
-        `- ${change.model} (${change.carrier} ${short(change.joinType)}): ${money(change.before)} → ${money(change.after)}` +
+        `- ${nameOf(change)} (${change.carrier} ${change.joinType}): ${money(change.before)} → ${money(change.after)}` +
           ` / ${Math.abs(change.delta)}만원 ${dir}`,
       );
     }
@@ -237,7 +255,7 @@ function buildPrompt(input: WriteInput): string {
     '할부원금을 낮추거나 페이백을 준다. 그래서 같은 기종·같은 요금제라도 어디서 가입하느냐로 값이 갈린다.',
     '이 차이를 설명하되, **일반 매장이 얼마다 같은 구체적인 숫자는 쓰지 마라** — 우리가 가진 자료가 아니다.',
     '',
-    '## 글의 뼈대 (blocks 를 이 순서로)',
+    '## 글의 뼈대 (blocks 를 이 순서로. 굵은 글씨는 주제일 뿐이니 소제목으로 그대로 쓰지 마라)',
     '1. **이번에 특히 싼 기종** — 페이백이나 할부원금이 낮게 잡힌 것들. 왜 눈에 띄는지까지.',
     '2. **새 기종·많이 찾는 기종 값** — 최신 플래그십과 폴더블이 어느 선에 있는지.',
     '3. **어떻게 사야 싼가** — 번호이동/기기변경, 통신사 선택, 요금제 조건. 위 계산값을 근거로.',
@@ -291,6 +309,28 @@ function joinTypeGap(rows: SiseRow[]) {
 
   if (pairs === 0) return null;
   return { average: Math.round((total / pairs) * 10) / 10, pairs, mnpCheaper, deviceCheaper };
+}
+
+/**
+ * 통신사마다 어떤 요금제가 붙는지.
+ *
+ * "요금제는 기종마다 다르다" 고 프롬프트에 박아 두었더니 글마다 그대로 나왔다. 실제로는
+ * 대부분 통신사마다 하나이고, KT 처럼 번호이동·기기변경이 다른 표도 있다. 그래서 시세표에서 센다.
+ */
+function plansByCarrier(rows: SiseRow[]): string[] {
+  const byCarrier = new Map<string, Map<string, Set<string>>>();
+  for (const row of rows) {
+    if (!row.plan) continue;
+    const joins = byCarrier.get(row.carrier) ?? new Map<string, Set<string>>();
+    joins.set(row.joinType, (joins.get(row.joinType) ?? new Set<string>()).add(row.plan));
+    byCarrier.set(row.carrier, joins);
+  }
+
+  return [...byCarrier].map(([carrier, joins]) => {
+    const parts = [...joins].map(([joinType, names]) => ({ joinType, names: [...names].sort().join(' 또는 ') }));
+    const same = parts.every((part) => part.names === parts[0]!.names);
+    return `${carrier}: ${same ? parts[0]!.names : parts.map((part) => `${part.joinType} ${part.names}`).join(', ')}`;
+  });
 }
 
 /** 통신사마다 가장 싼 기종이 몇 개인지 — "어디가 공격적인지" 근거. 값이 같으면 양쪽에 다 센다 */
