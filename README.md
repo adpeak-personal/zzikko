@@ -49,5 +49,3 @@ cd frontend && npm install && npm run dev   # http://localhost:4050
 
 `npm run typecheck`, `npm run build` 로 검증한다. 스키마를 바꿀 때는
 `backend/scripts/migrate.mjs` 에 한 칸 더하고 `npm run db:migrate -- --yes`.
-
-작업할 때 지킬 것과 각 기능의 배경은 **[CLAUDE.md](CLAUDE.md)** 에 있다.
