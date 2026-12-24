@@ -46,6 +46,13 @@ const dealSchema = z.object({
   addons: z.array(z.string().max(60)).max(10).default([]),
 });
 
+/** 질문 글의 선택 항목 — **전부 비워도 된다.** 다 적으라고 하면 질문을 안 쓴다 */
+const questionSchema = z.object({
+  model: z.string().trim().max(60).default(''),
+  carrier: z.enum(['SKT', 'KT', 'LG U+', '알뜰폰']).nullable().default(null),
+  joinType: z.enum(['번호이동', '기기변경', '신규가입']).nullable().default(null),
+});
+
 const createSchema = z.object({
   boardSlug: z.string().min(1).max(40),
   title: z.string().trim().min(1, '제목을 입력해주세요.').max(200),
@@ -56,6 +63,7 @@ const createSchema = z.object({
   /** 공지로 올리기 — 운영진만. 화면에서 가려도 여기서 다시 확인한다 */
   isNotice: z.boolean().optional(),
   deal: dealSchema.optional(),
+  question: questionSchema.optional(),
 });
 
 /** 글 수정 — 게시판 이동은 허용하지 않는다 (게시판마다 글쓰기 권한이 다르다) */
@@ -64,6 +72,7 @@ const updateSchema = z.object({
   category: z.string().max(40).nullable().optional(),
   region: z.string().max(20).nullable().optional(),
   contentJson: z.unknown().optional(),
+  question: questionSchema.optional(),
 });
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
@@ -141,6 +150,7 @@ export default async function postRoutes(app: FastifyInstance) {
       contentJson: input.contentJson,
       isNotice: input.isNotice,
       deal,
+      question: input.question,
     });
 
     await attachImages(id, input.contentJson, 'create');

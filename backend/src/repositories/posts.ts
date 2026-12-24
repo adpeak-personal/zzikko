@@ -2,7 +2,7 @@ import type { RowDataPacket } from 'mysql2';
 import { execute, query, queryOne, withTransaction } from '../db/pool.js';
 import { findFirstImage, rewriteImages, toPlainText } from '../lib/editor.js';
 import { publicUrl, toStored } from '../lib/storage.js';
-import type { Comment, DealInfo, Paged, Post, PublicUser } from '../types.js';
+import type { Comment, DealInfo, Paged, Post, PublicUser, QuestionInfo } from '../types.js';
 
 /** 검색 범위 — 기본은 제목+내용 */
 export type SearchScope = 'title_content' | 'title' | 'content' | 'author';
@@ -44,6 +44,9 @@ interface PostRow extends RowDataPacket {
   plan: string | null;
   plan_months: number | null;
   addons: string[] | null;
+  q_model: string | null;
+  q_carrier: string | null;
+  q_join_type: string | null;
 }
 
 const SELECT_POST = `
@@ -51,11 +54,13 @@ const SELECT_POST = `
          p.thumb_url, p.author_id, p.is_notice, p.views, p.likes, p.comment_count, p.created_at,
          u.nickname, u.avatar_color, u.level, u.role, u.region AS user_region, u.shop_id, u.bio, u.joined_at,
          d.shop_id AS deal_shop_id, d.model, d.storage, d.carrier, d.join_type,
-         d.principal, d.plan, d.plan_months, d.addons
+         d.principal, d.plan, d.plan_months, d.addons,
+         q.model AS q_model, q.carrier AS q_carrier, q.join_type AS q_join_type
     FROM posts p
     JOIN boards b ON b.id = p.board_id
     JOIN users  u ON u.id = p.author_id
     LEFT JOIN post_deals d ON d.post_id = p.id
+    LEFT JOIN post_questions q ON q.post_id = p.id
 `;
 
 function toAuthor(row: PostRow): PublicUser {
@@ -89,6 +94,16 @@ function toPost(row: PostRow): Post {
         }
       : undefined;
 
+  // 칸이 전부 비어 있으면 행이 있어도 보여줄 게 없다 — 아예 안 내보낸다
+  const question: QuestionInfo | undefined =
+    row.q_model || row.q_carrier || row.q_join_type
+      ? {
+          model: row.q_model ?? '',
+          carrier: (row.q_carrier as QuestionInfo['carrier']) ?? null,
+          joinType: (row.q_join_type as QuestionInfo['joinType']) ?? null,
+        }
+      : undefined;
+
   return {
     id: row.id,
     boardSlug: row.board_slug,
@@ -108,6 +123,7 @@ function toPost(row: PostRow): Post {
     commentCount: row.comment_count,
     createdAt: row.created_at,
     ...(deal ? { deal } : {}),
+    ...(question ? { question } : {}),
   };
 }
 
@@ -245,6 +261,7 @@ export interface NewPost {
   /** 공지로 올릴지 — 라우트에서 운영진인지 확인한 뒤 넘긴다 */
   isNotice?: boolean;
   deal?: Omit<DealInfo, 'shopId'> & { shopId: number };
+  question?: QuestionInfo;
 }
 
 export async function createPost(input: NewPost): Promise<number> {
@@ -283,6 +300,15 @@ export async function createPost(input: NewPost): Promise<number> {
       );
     }
 
+    // 전부 비어 있으면 행을 만들지 않는다 — 빈 행은 조인만 늘린다
+    const q = input.question;
+    if (q && (q.model || q.carrier || q.joinType)) {
+      await conn.execute(
+        `INSERT INTO post_questions (post_id, model, carrier, join_type) VALUES (?, ?, ?, ?)`,
+        [postId, q.model, q.carrier, q.joinType],
+      );
+    }
+
     return postId;
   });
 }
@@ -292,6 +318,8 @@ export interface PostPatch {
   category?: string | null;
   region?: string | null;
   contentJson?: unknown;
+  /** 질문 글의 선택 항목. 보낸 경우에만 바꾼다 — 안 보내면 그대로 둔다 */
+  question?: QuestionInfo;
 }
 
 /**
@@ -319,9 +347,29 @@ export async function updatePost(id: number, patch: PostPatch): Promise<void> {
     put('thumb_url', findFirstImage(content));
   }
 
+  if (patch.question !== undefined) await putQuestion(id, patch.question);
+
   if (sets.length === 0) return;
   params.push(id);
   await execute(`UPDATE posts SET ${sets.join(', ')} WHERE id = ?`, params);
+}
+
+/**
+ * 질문의 선택 항목을 넣거나 바꾼다.
+ *
+ * 기종을 잘못 고른 채로 글이 남으면 글쓴이가 지우는 수밖에 없어서, 수정에서도 고쳐진다.
+ * **전부 비우면 행을 지운다** — 빈 행을 남기면 조인에 걸려 `question` 이 빈 값으로 나간다.
+ */
+async function putQuestion(postId: number, q: QuestionInfo): Promise<void> {
+  if (!q.model && !q.carrier && !q.joinType) {
+    await execute('DELETE FROM post_questions WHERE post_id = ?', [postId]);
+    return;
+  }
+  await execute(
+    `INSERT INTO post_questions (post_id, model, carrier, join_type) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE model = VALUES(model), carrier = VALUES(carrier), join_type = VALUES(join_type)`,
+    [postId, q.model, q.carrier, q.joinType],
+  );
 }
 
 /**

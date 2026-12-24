@@ -5,7 +5,7 @@ import { ChevronRight, Eye, List, MessageCircle, ShieldCheck, Store } from 'luci
 import { apiGet, apiGetOrNull } from '@/lib/api.server';
 import { SITE_URL, articleOg } from '@/lib/seo';
 import { getBoard, getComments, getCurrentUser, getPost, getPosts, getShops } from '@/lib/data';
-import type { Chipset, DealInfo, NewsArticle, PhoneSpec, Shop } from '@/lib/types';
+import type { Chipset, DealInfo, NewsArticle, PhoneSpec, QuestionInfo, Shop } from '@/lib/types';
 import { PostBody } from '@/components/board/PostBody';
 import { CommentSection } from '@/components/board/CommentSection';
 import { LikeButton } from '@/components/board/LikeButton';
@@ -228,6 +228,7 @@ export default async function PostPage({ params }: Params) {
         </header>
 
         {post.deal && <DealSpec deal={post.deal} />}
+        {post.question && <QuestionChips question={post.question} />}
 
         <div className="px-6 py-7">
           <PostBody post={post} />
@@ -277,6 +278,28 @@ export default async function PostPage({ params }: Params) {
           </ul>
         </Card>
       )}
+    </div>
+  );
+}
+
+/**
+ * 질문 글에 적어 둔 조건.
+ *
+ * 답하는 사람이 "기종이 뭐예요?" 를 되묻지 않게 본문 위에 띄운다.
+ * **전부 비어 있으면 서버가 `question` 자체를 안 내려보내므로** 여기서 빈 경우를 걱정하지 않는다.
+ */
+function QuestionChips({ question }: { question: QuestionInfo }) {
+  const chips = [question.model, question.carrier, question.joinType].filter(Boolean);
+  if (chips.length === 0) return null;
+
+  return (
+    <div className="mx-6 mt-6 flex flex-wrap items-center gap-2 rounded-xl bg-gray-50 px-4 py-3">
+      <span className="text-xs font-semibold text-gray-400">문의 조건</span>
+      {chips.map((chip) => (
+        <span key={chip} className="rounded-lg bg-white px-2.5 py-1 text-sm font-semibold text-gray-700 shadow-xs">
+          {chip}
+        </span>
+      ))}
     </div>
   );
 }

@@ -5,12 +5,14 @@ import { PageTitle } from '@/components/ui';
 import { PostForm } from './PostForm';
 import { PhotoForm } from './PhotoForm';
 import { SimpleForm } from './SimpleForm';
+import { QnaForm } from './QnaForm';
 
 export const metadata: Metadata = { title: '글쓰기' };
 
 const DESC: Record<string, string> = {
   photo: '사진을 올리고 짧은 설명을 남겨주세요.',
   simple: '시세표 사진을 올리고 조건을 적어주세요. 연락처는 매장 링크로 나갑니다.',
+  qna: '받은 조건이 괜찮은지 물어보세요. 기종과 통신사를 적어두시면 답변이 빨라집니다.',
   editor: '궁금한 건 물어보고, 알게 된 정보는 나눠주세요.',
 };
 
@@ -55,6 +57,8 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
         <PhotoForm boardGroups={writableGroups} board={board} />
       ) : board.writeMode === 'simple' ? (
         <SimpleForm boardGroups={writableGroups} board={board} shop={shop} />
+      ) : board.writeMode === 'qna' ? (
+        <QnaForm boardGroups={writableGroups} board={board} />
       ) : (
         <PostForm boardGroups={writableGroups} board={board} canPostNotice={me.role === '운영진'} />
       )}

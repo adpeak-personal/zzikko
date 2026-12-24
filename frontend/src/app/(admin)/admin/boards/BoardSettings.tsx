@@ -35,12 +35,14 @@ const WRITE_MODE_SHORT: Record<WriteMode, string> = {
   editor: '에디터',
   photo: '사진 업로더',
   simple: '판매자 시세',
+  qna: '질문',
 };
 
 const WRITE_MODE_LABEL: Record<WriteMode, string> = {
   editor: '에디터 (서식·표·본문 이미지)',
   photo: '사진 업로더 (사진 + 글만)',
   simple: '판매자 시세 (사진 + 간단한 글, 링크·표 금지)',
+  qna: '질문 (기종·통신사 선택 + 캡처)',
 };
 
 /** 말머리 입력 — 칩으로 보여주고 Enter 로 추가 */

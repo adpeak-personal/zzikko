@@ -136,7 +136,7 @@ CREATE TABLE boards (
   -- 목록을 그리는 방식
   type        ENUM('list','deal','gallery','news','spec','plan') NOT NULL DEFAULT 'list',
   -- 글 작성 화면
-  write_mode  ENUM('editor','photo','simple') NOT NULL DEFAULT 'editor',
+  write_mode  ENUM('editor','photo','simple','qna') NOT NULL DEFAULT 'editor',
   -- 말머리 (JSON 문자열 배열)
   categories  JSON         NULL,
   seller_only TINYINT(1)   NOT NULL DEFAULT 0,
@@ -200,6 +200,21 @@ CREATE TABLE post_deals (
   KEY idx_post_deals_model (model),
   CONSTRAINT fk_post_deals_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE,
   CONSTRAINT fk_post_deals_shop FOREIGN KEY (shop_id) REFERENCES shops (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* 질문 글에 딸린 선택 항목 — `post_deals` 와 같은 꼴(1:1)이다.
+   ⚠️ post_deals 를 같이 쓰지 않는 이유: 거기 `shop_id` 가 NOT NULL 이라
+      "시세 글은 반드시 매장에 묶인다" 를 보장한다. 질문에 쓰려고 nullable 로 풀면
+      남의 매장 이름으로 시세를 올리는 걸 막던 근거가 사라진다.
+   전부 비워도 되는 칸이다 — 질문하는 사람에게 다 적으라고 하면 안 쓴다. */
+CREATE TABLE post_questions (
+  post_id   INT UNSIGNED NOT NULL,
+  model     VARCHAR(60)  NOT NULL DEFAULT '' COMMENT '기종 — 자유 입력(사양에 없는 기종도 묻는다)',
+  carrier   ENUM('SKT','KT','LG U+','알뜰폰') NULL,
+  join_type ENUM('번호이동','기기변경','신규가입') NULL,
+  PRIMARY KEY (post_id),
+  KEY idx_post_questions_model (model),
+  CONSTRAINT fk_post_questions_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE comments (

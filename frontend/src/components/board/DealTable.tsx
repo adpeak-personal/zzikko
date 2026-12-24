@@ -8,7 +8,17 @@ import { formatPrice, formatRelative } from '@/lib/utils';
 /**
  * 시세 게시판 전용 목록.
  * 일반 게시판과 달리 제목만 보여주지 않고 할부원금·통신사·가입유형을 목록에서 바로 비교할 수 있게 한다.
+ *
+ * ⚠️ **`post.deal` 은 없을 수 있다.** 시세표 사진만 올린 글(`write_mode: 'simple'`)에는 구조화된
+ *    가입 조건이 없다. 단언(`post.deal!`)을 쓰면 그런 글이 하나 올라온 순간 목록 전체가 터진다.
+ *    그 글은 걸러내지 말고 **제목과 매장으로** 한 줄을 그린다 — 판매자가 올리라고 만든 게시판에서
+ *    정작 그 글만 안 보이면 안 된다. 숫자 칸은 비우고, 가격은 사진 안에 있다.
  */
+/** 구조화된 조건이 없는 글의 빈 칸 */
+function Dash() {
+  return <span className="text-gray-300">—</span>;
+}
+
 export function DealTable({ items, shops = [] }: { items: Post[]; shops?: Shop[] }) {
   const shopById = new Map(shops.map((shop) => [shop.id, shop]));
   if (items.length === 0) {
@@ -34,15 +44,17 @@ export function DealTable({ items, shops = [] }: { items: Post[]; shops?: Shop[]
         </thead>
         <tbody>
           {items.map((post) => {
-            const deal = post.deal!;
-            const shop = shopById.get(deal.shopId);
+            const deal = post.deal;
+            const shop = shopById.get(deal?.shopId ?? post.author?.shopId ?? 0);
             return (
               <tr key={post.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                 <td className="py-3.5 pl-5">
                   <Link href={`/board/${post.boardSlug}/${post.id}`} className="group block">
                     <span className="flex items-center gap-1.5">
-                      <span className="text-[14px] font-bold text-gray-900 group-hover:underline">{deal.model}</span>
-                      <span className="text-[11px] text-gray-400">{deal.storage}</span>
+                      <span className="text-[14px] font-bold text-gray-900 group-hover:underline">
+                        {deal ? deal.model : post.title}
+                      </span>
+                      {deal && <span className="text-[11px] text-gray-400">{deal.storage}</span>}
                       {post.commentCount > 0 && (
                         <span className="inline-flex items-center gap-0.5 text-xs font-bold text-zz-500">
                           <MessageCircle size={11} />
@@ -50,15 +62,19 @@ export function DealTable({ items, shops = [] }: { items: Post[]; shops?: Shop[]
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 line-clamp-1 text-[12px] text-gray-500">{post.title}</span>
+                    <span className="mt-0.5 line-clamp-1 text-[12px] text-gray-500">
+                      {deal ? post.title : '시세표 사진'}
+                    </span>
                   </Link>
                 </td>
-                <td className="py-3.5 text-center">
-                  <CarrierTag carrier={deal.carrier} />
-                </td>
-                <td className="py-3.5 text-center text-[13px] text-gray-600">{deal.joinType}</td>
+                <td className="py-3.5 text-center">{deal ? <CarrierTag carrier={deal.carrier} /> : <Dash />}</td>
+                <td className="py-3.5 text-center text-[13px] text-gray-600">{deal ? deal.joinType : <Dash />}</td>
                 <td className="py-3.5 pr-2 text-right">
-                  <span className="text-lg font-extrabold tracking-tight text-zz-600">{formatPrice(deal.principal)}</span>
+                  {deal ? (
+                    <span className="text-lg font-extrabold tracking-tight text-zz-600">{formatPrice(deal.principal)}</span>
+                  ) : (
+                    <span className="text-[12px] text-gray-400">사진 참고</span>
+                  )}
                 </td>
                 <td className="py-3.5">
                   {shop && (
@@ -78,25 +94,41 @@ export function DealTable({ items, shops = [] }: { items: Post[]; shops?: Shop[]
       {/* 모바일 카드 */}
       <ul className="divide-y divide-gray-100 md:hidden">
         {items.map((post) => {
-          const deal = post.deal!;
-          const shop = shopById.get(deal.shopId);
+          const deal = post.deal;
+          const shop = shopById.get(deal?.shopId ?? post.author?.shopId ?? 0);
           return (
             <li key={`m-${post.id}`}>
               <Link href={`/board/${post.boardSlug}/${post.id}`} className="block px-4 py-4">
                 <div className="flex items-center gap-1.5">
-                  <CarrierTag carrier={deal.carrier} />
-                  <span className="text-xs font-medium text-gray-500">{deal.joinType}</span>
+                  {deal ? (
+                    <>
+                      <CarrierTag carrier={deal.carrier} />
+                      <span className="text-xs font-medium text-gray-500">{deal.joinType}</span>
+                    </>
+                  ) : (
+                    <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-bold text-gray-500">시세표</span>
+                  )}
                 </div>
                 <div className="mt-2 flex items-end justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-bold text-gray-900">
-                      {deal.model} <span className="text-xs font-normal text-gray-400">{deal.storage}</span>
+                      {deal ? (
+                        <>
+                          {deal.model} <span className="text-xs font-normal text-gray-400">{deal.storage}</span>
+                        </>
+                      ) : (
+                        post.title
+                      )}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-gray-500">
                       {shop?.name ?? post.author?.nickname} · {formatRelative(post.createdAt)}
                     </p>
                   </div>
-                  <span className="shrink-0 text-xl font-extrabold tracking-tight text-zz-600">{formatPrice(deal.principal)}</span>
+                  {deal && (
+                    <span className="shrink-0 text-xl font-extrabold tracking-tight text-zz-600">
+                      {formatPrice(deal.principal)}
+                    </span>
+                  )}
                 </div>
               </Link>
             </li>

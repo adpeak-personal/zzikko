@@ -20,8 +20,9 @@ export type BoardType = 'list' | 'deal' | 'gallery' | 'news' | 'spec' | 'plan';
  * - `editor` 일반 리치 에디터
  * - `photo`  사진 중심 (중고장터)
  * - `simple` 사진 + 간단한 글 (판매자 시세표) — 링크·표·본문 이미지를 막는다
+ * - `qna`    질문 (캡처 + 기종·통신사·가입유형 선택)
  */
-export type WriteMode = 'editor' | 'photo' | 'simple';
+export type WriteMode = 'editor' | 'photo' | 'simple' | 'qna';
 
 export type ChipTier = '플래그십' | '준플래그십' | '중급' | '보급형';
 
@@ -73,6 +74,19 @@ export interface DealInfo {
   shopId: number;
 }
 
+/**
+ * 질문 글에 딸린 선택 항목 (`post_questions`).
+ *
+ * **전부 비어 있을 수 있다.** 질문하는 사람에게 다 적으라고 하면 안 쓴다 — 답하는 사람이
+ * "기종이 뭐예요?" 를 되묻지 않게 하려는 것뿐이다.
+ */
+export interface QuestionInfo {
+  /** 사양에 없는 기종도 물어보므로 자유 입력이다 */
+  model: string;
+  carrier: Carrier | null;
+  joinType: JoinType | null;
+}
+
 export interface Post {
   id: number;
   boardSlug: string;
@@ -96,6 +110,7 @@ export interface Post {
   liked?: boolean;
   scrapped?: boolean;
   deal?: DealInfo;
+  question?: QuestionInfo;
 }
 
 export interface Comment {

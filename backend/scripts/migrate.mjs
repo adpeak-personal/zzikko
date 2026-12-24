@@ -639,6 +639,32 @@ const steps = [
     ],
   },
   {
+    name: 'post_questions — 질문 글의 기종·통신사·가입유형',
+    check: (c) => hasTable(c, 'post_questions'),
+    sql: [
+      `CREATE TABLE post_questions (
+         post_id   INT UNSIGNED NOT NULL,
+         model     VARCHAR(60)  NOT NULL DEFAULT '' COMMENT '기종 — 자유 입력',
+         carrier   ENUM('SKT','KT','LG U+','알뜰폰') NULL,
+         join_type ENUM('번호이동','기기변경','신규가입') NULL,
+         PRIMARY KEY (post_id),
+         KEY idx_post_questions_model (model),
+         CONSTRAINT fk_post_questions_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
+    ],
+  },
+  {
+    name: "boards.write_mode 에 'qna' — 질문 글 작성 화면",
+    check: async (c) => {
+      const [rows] = await c.query("SHOW COLUMNS FROM boards LIKE 'write_mode'");
+      return Boolean(rows[0]?.Type?.includes("'qna'"));
+    },
+    sql: [
+      `ALTER TABLE boards
+         MODIFY COLUMN write_mode ENUM('editor','photo','simple','qna') NOT NULL DEFAULT 'editor'`,
+    ],
+  },
+  {
     name: "boards.write_mode 에 'simple' — 판매자 시세 글 작성 화면",
     // ENUM 에 값이 들어 있는지는 칸 타입을 봐야 안다 (hasColumn 으로는 모른다)
     check: async (c) => {

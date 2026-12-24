@@ -24,7 +24,7 @@ const boardPatchSchema = z.object({
   name: z.string().trim().min(1).max(40).optional(),
   description: z.string().trim().max(200).optional(),
   type: z.enum(['list', 'deal', 'gallery', 'news', 'spec', 'plan']).optional(),
-  writeMode: z.enum(['editor', 'photo', 'simple']).optional(),
+  writeMode: z.enum(['editor', 'photo', 'simple', 'qna']).optional(),
   categories: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
   sellerOnly: z.boolean().optional(),
   adminOnly: z.boolean().optional(),
@@ -115,7 +115,7 @@ export default async function routes(app: FastifyInstance) {
         name: z.string().trim().min(1).max(40),
         description: z.string().trim().max(200).default(''),
         type: z.enum(['list', 'deal', 'gallery']).default('list'),
-        writeMode: z.enum(['editor', 'photo', 'simple']).default('editor'),
+        writeMode: z.enum(['editor', 'photo', 'simple', 'qna']).default('editor'),
       }),
       request.body,
     );

@@ -47,7 +47,7 @@ const BOARD_GROUPS = [
   {
     name: '💬 커뮤니티',
     boards: [
-      { slug: 'qna', name: '질문·답변', description: '조건이 괜찮은지 물어보세요', type: 'list', categories: ['가입조건', '요금제', '기기선택', '기타'] },
+      { slug: 'qna', name: '질문·답변', description: '조건이 괜찮은지 물어보세요', type: 'list', writeMode: 'qna', categories: ['가입조건', '요금제', '기기선택', '기타'] },
       { slug: 'review', name: '이용 후기', description: '다녀온 매장의 솔직한 후기', type: 'list', categories: ['좋았어요', '아쉬웠어요', '주의'] },
       { slug: 'free', name: '자유게시판', description: '휴대폰·통신 사는 이야기', type: 'list' },
     ],

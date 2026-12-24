@@ -168,25 +168,45 @@ export default async function HomePage() {
           />
           <ul className="divide-y divide-gray-100">
             {deals.map((post) => {
-              const deal = post.deal!;
+              // ⚠️ `deal` 은 **없을 수 있다.** 시세표 사진만 올린 글(write_mode 'simple')에는
+              //    구조화된 가입 조건이 없다. 단언(`post.deal!`)을 쓰면 그런 글이 하나 올라온
+              //    순간 홈 전체가 터진다.
+              const deal = post.deal;
+              const shop = shopName(deal?.shopId ?? post.author?.shopId ?? 0);
               return (
                 <li key={post.id}>
                   <Link
                     href={`/board/${post.boardSlug}/${post.id}`}
                     className="flex items-center gap-3 px-5 py-3.5 hover:bg-gray-50"
                   >
-                    <CarrierTag carrier={deal.carrier} />
+                    {deal ? (
+                      <CarrierTag carrier={deal.carrier} />
+                    ) : (
+                      <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-bold text-gray-500">
+                        시세표
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold text-gray-900">
-                        {deal.model} <span className="text-xs font-normal text-gray-400">{deal.storage}</span>
+                        {deal ? (
+                          <>
+                            {deal.model} <span className="text-xs font-normal text-gray-400">{deal.storage}</span>
+                          </>
+                        ) : (
+                          post.title
+                        )}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-gray-500">
-                        {post.category} · {deal.joinType} · {shopName(deal.shopId)} · {formatRelative(post.createdAt)}
+                        {[post.category, deal?.joinType, shop, formatRelative(post.createdAt)]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </span>
                     </span>
-                    <span className="shrink-0 text-lg font-extrabold tracking-tight text-zz-600">
-                      {formatPrice(deal.principal)}
-                    </span>
+                    {deal && (
+                      <span className="shrink-0 text-lg font-extrabold tracking-tight text-zz-600">
+                        {formatPrice(deal.principal)}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
