@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { apiGetOrNull } from '@/lib/api.server';
 import { SITE_URL, articleOg, iso } from '@/lib/seo';
 import { SiseTable } from '@/components/sise/SiseTable';
+import { COVER_SIZE, coverUrl } from '@/lib/sise-cover';
 import type { SiseReport } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -31,14 +32,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
      *    시세표는 매장이 올린 광고물이라 상호·전화번호·카톡 아이디가 박혀 있다.
      *    그걸 og 에 걸면 우리 글을 공유할 때마다 **남의 매장 광고가 미리보기로 나간다.**
      *    본문 표는 `SiseTable` 이 숫자로 다시 그리므로 원본은 어차피 화면에 안 보이고,
-     *    원본은 어드민에서 근거로 남겨 둘 뿐이다. 그래서 여기선 비워서
-     *    `articleOg` 가 사이트 기본 이미지(`DEFAULT_OG_IMAGE`)로 떨어지게 둔다.
+     *    원본은 어드민에서 근거로 남겨 둘 뿐이다. 그래서 우리가 그린
+     *    제목 이미지(`coverUrl`)를 쓰고, 그것도 없는 예전 글은 사이트 기본 이미지로 둔다.
      */
     openGraph: articleOg({
       title: report.title,
       description: report.summary,
       publishedTime: report.publishedAt,
       modifiedTime: report.updatedAt,
+      image: coverUrl(report),
     }),
   };
 }
@@ -52,6 +54,7 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
   if (!report) notFound();
 
   const { sheet, sections, changes } = report;
+  const cover = coverUrl(report);
 
   // 구조화 데이터 — AI 검색과 구글이 표 내용을 그대로 인용할 수 있게
   const jsonLd = {
@@ -65,6 +68,7 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
     publisher: { '@type': 'Organization', name: '찍고', url: SITE_URL },
     mainEntityOfPage: `${SITE_URL}/sise/${report.slug}`,
     about: `${sheet.region} 휴대폰 성지 시세`,
+    ...(cover ? { image: `${SITE_URL}${cover}` } : {}),
   };
 
   return (
@@ -75,6 +79,7 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded bg-zz-50 px-1.5 py-0.5 text-[11px] font-semibold text-zz-700">{sheet.region}</span>
           <span className="text-xs text-gray-400">{formatDate(sheet.datedOn)} 기준</span>
+          {sheet.refRegion && <span className="text-xs text-gray-400">· {sheet.refRegion} 시세표 참고</span>}
           {report.comparedTo && (
             <span className="text-xs text-gray-400">· {formatDate(report.comparedTo)} 기록과 비교</span>
           )}
@@ -82,6 +87,19 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
         <h1 className="mt-2 text-2xl font-extrabold leading-snug tracking-tight text-gray-900">{report.title}</h1>
         {report.summary && <p className="mt-2 text-[15px] leading-relaxed text-gray-600">{report.summary}</p>}
       </header>
+
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cover} alt={report.title} {...COVER_SIZE} className="mt-6 h-auto w-full rounded-2xl" />
+      )}
+
+      {/* 빌려 온 숫자라는 말은 AI 문장에 맡기지 않는다 — 빠지면 다른 지역 값이 이 지역 값으로 읽힌다 */}
+      {sheet.refRegion && (
+        <p className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
+          공개된 {sheet.region} 시세표를 찾지 못해 가까운 <b>{sheet.refRegion} 시세표</b>를 참고로 실었습니다. 아래 숫자는
+          모두 {sheet.refRegion} 기준이라 {sheet.region} 매장의 조건과 다를 수 있습니다.
+        </p>
+      )}
 
       {sections.lead && (
         <p className="mt-6 whitespace-pre-line text-[16px] leading-[1.9] text-gray-800">{sections.lead}</p>
@@ -93,7 +111,7 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
 
       <section className="mt-7">
         <h2 className="mb-3 text-lg font-bold text-gray-900">
-          {formatDate(sheet.datedOn)} {sheet.region} 시세표
+          {formatDate(sheet.datedOn)} {sheet.refRegion ?? sheet.region} 시세표
         </h2>
         <SiseTable rows={sheet.rows} />
       </section>

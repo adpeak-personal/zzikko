@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { notFound, parse } from '../lib/http.js';
+import { badRequest, notFound, parse } from '../lib/http.js';
 import { requireAdmin } from '../lib/auth.js';
 import { aiReady, logUsage } from '../lib/anthropic.js';
 import { extractSheet } from '../lib/sise/extract.js';
@@ -50,6 +50,8 @@ const saveSchema = z.object({
   note: z.string().max(300).default(''),
   rows: z.array(rowSchema).min(1, '행이 비어 있습니다.').max(400),
 });
+
+type SaveInput = z.infer<typeof saveSchema> & { refRegion: string | null; userId: number };
 
 export default async function siseRoutes(app: FastifyInstance) {
   /* ── 공개 ── */
@@ -138,9 +140,56 @@ export default async function siseRoutes(app: FastifyInstance) {
    */
   app.post('/admin/sise/sheets', { preHandler: requireAdmin }, async (request, reply) => {
     const input = parse(saveSchema, request.body);
+    return reply.code(201).send(await saveSheet(request, { ...input, refRegion: null, userId: request.user!.id }));
+  });
+
+  /**
+   * 그 지역 시세표를 못 구했을 때 — 가까운 지역의 시세표를 빌려 글을 만든다.
+   *
+   * 숫자는 저장돼 있는 표에서 서버가 그대로 가져온다. 화면이 옮겨 적게 하면 틀릴 자리가 생긴다.
+   * 빌려 온 표라는 것(`ref_region`)을 남겨서 화면이 어느 지역 값인지 밝히고, 비교에도 섞이지 않게 한다.
+   */
+  app.post('/admin/sise/sheets/borrow', { preHandler: requireAdmin }, async (request, reply) => {
+    const input = parse(
+      z.object({
+        region: regionField,
+        sheetId: z.number().int().positive(),
+        title: z.string().trim().max(200).default(''),
+        keywordId: z.number().int().positive().nullable().default(null),
+      }),
+      request.body,
+    );
+
+    const source = await sise.getSheet(input.sheetId);
+    if (!source) throw notFound('시세표');
+    if (source.refRegion) throw badRequest('이미 다른 지역에서 빌려 온 시세표입니다. 원래 지역의 시세표를 골라주세요.');
+    if (source.region === input.region) throw badRequest('같은 지역의 시세표는 빌려 쓸 수 없습니다.');
+
+    // 그 지역의 진짜 시세가 있는데 남의 지역 값으로 덮으면 안 된다
+    const existing = await sise.findReportBySlug(regionSlug(input.region));
+    if (existing && !existing.sheet.refRegion) {
+      throw badRequest(`${input.region}에는 직접 구한 시세표로 쓴 글이 이미 있습니다.`);
+    }
+
+    const saved = await saveSheet(request, {
+      region: input.region,
+      title: input.title,
+      keywordId: input.keywordId,
+      datedOn: source.datedOn,
+      imageUrl: source.imageUrl,
+      note: source.note,
+      rows: source.rows as SaveInput['rows'],
+      refRegion: source.region,
+      userId: request.user!.id,
+    });
+    return reply.code(201).send(saved);
+  });
+
+  /** 시세표를 저장하고 그 지역 글을 만들거나 갈아끼운다 */
+  async function saveSheet(request: FastifyRequest, input: SaveInput) {
     const rows = input.rows as SiseRow[];
 
-    const previous = await sise.findPreviousSheet(input.region, input.datedOn);
+    const previous = input.refRegion ? null : await sise.findPreviousSheet(input.region, input.datedOn);
     const comparison = previous ? compareSheets(rows, previous.rows) : null;
 
     const slug = regionSlug(input.region);
@@ -170,6 +219,7 @@ export default async function siseRoutes(app: FastifyInstance) {
           note: input.note,
           comparison,
           previousDate: previous?.datedOn ?? null,
+          refRegion: input.refRegion,
         });
 
     if (written) logUsage(request, '시세 글 작성', written.model, written.usage);
@@ -185,7 +235,8 @@ export default async function siseRoutes(app: FastifyInstance) {
       imageUrl: input.imageUrl,
       rows,
       note: input.note,
-      createdBy: request.user!.id,
+      refRegion: input.refRegion,
+      createdBy: input.userId,
     });
 
     /*
@@ -197,12 +248,12 @@ export default async function siseRoutes(app: FastifyInstance) {
      */
     const body = {
       sheetId,
-      // 글을 다시 안 썼으면 본문은 그대로 두고 제목·시세표만 새 날짜로 맞춘다
+      // 글을 다시 안 썼으면 본문은 그대로 두고 제목·시세표만 새것으로 맞춘다
       title:
         input.title ||
         written?.title ||
         existing?.title ||
-        defaultTitle({ region: input.region, datedOn: input.datedOn }),
+        defaultTitle({ region: input.region }),
       summary: written?.summary ?? existing?.summary ?? '',
       sections: written
         ? { lead: written.lead, blocks: written.blocks, closing: written.closing }
@@ -225,8 +276,8 @@ export default async function siseRoutes(app: FastifyInstance) {
     if (input.keywordId) await sise.markKeywordWritten(input.keywordId);
 
     // rewritten=false 면 변동이 없어 글을 다시 쓰지 않았다는 뜻 — 화면에서 알려준다
-    return reply.code(201).send({ ...(await sise.getReport(reportId)), rewritten: written !== null });
-  });
+    return { ...(await sise.getReport(reportId)), rewritten: written !== null };
+  }
 
   /** 글 다듬기 · 발행 · 내림 */
   app.patch('/admin/sise/:id', { preHandler: requireAdmin }, async (request) => {

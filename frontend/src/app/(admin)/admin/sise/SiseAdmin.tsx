@@ -32,13 +32,11 @@ function spaceKeyword(keyword: string) {
  *
  * 제목에 키워드가 그대로 들어가야 검색에 걸린다. 이미 '시세'가 든 키워드에
  * 또 붙이지 않는다 — "휴대폰 성지 시세표 시세" 같은 제목이 나온다.
+ * 날짜는 넣지 않는다 — 갱신이 늦으면 검색 결과에 지난 날짜가 떠서 안 누른다.
  */
-function titleFor(pick: KeywordPick | null, region: string, datedOn: string) {
-  const [, month = '', day = ''] = datedOn.split('-');
-  const when = `(${Number(month)}월 ${Number(day)}일 기준)`;
-  if (!pick) return region ? `${region} 휴대폰 성지 시세 ${when}` : '';
+function titleFor(pick: KeywordPick) {
   const spaced = spaceKeyword(pick.keyword);
-  return `${spaced}${spaced.includes('시세') ? '' : ' 시세'} ${when}`;
+  return `${spaced}${spaced.includes('시세') ? '' : ' 시세'}`;
 }
 
 /** 읽어낸 행을 기종별로 묶는다 — 원본 이미지와 같은 모양이라야 눈으로 대조하기 쉽다 */
@@ -214,7 +212,7 @@ export function SiseAdmin({
           setPicked(pick);
           if (pick) {
             setRegion(pick.place || pick.keyword);
-            setTitle(titleFor(pick, pick.place, datedOn));
+            setTitle(titleFor(pick));
           }
         }}
       />
@@ -443,6 +441,11 @@ export function SiseAdmin({
                     {report.published ? '발행됨' : '미발행'}
                   </span>
                   <span className="text-xs text-gray-400">{report.sheet.datedOn} 기준</span>
+                  {report.sheet.refRegion && (
+                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                      {report.sheet.refRegion} 시세표 참고
+                    </span>
+                  )}
                   <span className="ml-auto text-xs text-gray-400">{formatDate(report.createdAt)} 작성</span>
                 </div>
 

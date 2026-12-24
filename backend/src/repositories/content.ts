@@ -120,7 +120,8 @@ export type NewsInput = Omit<NewsArticle, 'id' | 'thumbUrl'>;
 
 /** 대표 기사는 하나만 — 새로 지정하면 나머지를 내린다 */
 async function clearOtherFeatured(keepId: number) {
-  await execute('UPDATE news_articles SET featured = 0 WHERE id <> ?', [keepId]);
+  // updated_at 을 그대로 둔다 — ON UPDATE 라 안 적으면 '방금 수정됨' 이 되고, 그 값이 사이트맵 lastmod 로 나간다
+  await execute('UPDATE news_articles SET featured = 0, updated_at = updated_at WHERE id <> ?', [keepId]);
 }
 
 export async function createNews(input: NewsInput): Promise<number> {

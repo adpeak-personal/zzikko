@@ -17,6 +17,7 @@ interface SheetRow extends RowDataPacket {
   image_url: string;
   rows_json: SiseRow[] | string;
   note: string;
+  ref_region: string | null;
   created_at: string;
 }
 
@@ -41,6 +42,7 @@ const toSheet = (row: SheetRow): SiseSheet => ({
   imageUrl: publicUrl(row.image_url),
   rows: parseJson<SiseRow[]>(row.rows_json, []),
   note: row.note,
+  refRegion: row.ref_region ?? null,
   createdAt: row.created_at,
 });
 
@@ -53,14 +55,24 @@ export interface NewSheet {
   imageUrl: string;
   rows: SiseRow[];
   note: string;
+  /** 가까운 지역 시세표를 빌려 왔으면 그 지역 */
+  refRegion: string | null;
   createdBy: number;
 }
 
 export async function createSheet(input: NewSheet): Promise<number> {
   const { insertId } = await execute(
-    `INSERT INTO sise_sheets (region, dated_on, image_url, rows_json, note, created_by)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [input.region, input.datedOn, toStored(input.imageUrl), JSON.stringify(input.rows), input.note, input.createdBy],
+    `INSERT INTO sise_sheets (region, dated_on, image_url, rows_json, note, ref_region, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.region,
+      input.datedOn,
+      toStored(input.imageUrl),
+      JSON.stringify(input.rows),
+      input.note,
+      input.refRegion,
+      input.createdBy,
+    ],
   );
   return insertId;
 }
@@ -70,10 +82,13 @@ export async function getSheet(id: number): Promise<SiseSheet | null> {
   return row ? toSheet(row) : null;
 }
 
-/** 블로그 원고에서 고를 시세표 목록 — 최신 순. 행(rows_json)은 무거우니 끌고 오지 않는다 */
+/**
+ * 블로그 원고에서 고를 시세표 목록 — 최신 순. 행(rows_json)은 무거우니 끌고 오지 않는다.
+ * 빌려 온 표는 뺀다 — 원고는 그 지역 시세라고 적으므로 남의 지역 값이 섞이면 안 된다.
+ */
 export function listSheetSources() {
   return query<{ id: number; region: string; datedOn: string }>(
-    'SELECT id, region, dated_on AS datedOn FROM sise_sheets ORDER BY dated_on DESC, id DESC',
+    'SELECT id, region, dated_on AS datedOn FROM sise_sheets WHERE ref_region IS NULL ORDER BY dated_on DESC, id DESC',
   );
 }
 
@@ -83,11 +98,12 @@ export function listSheetSources() {
  *
  * ⚠️ `withinDays` 로 오래된 것을 잘라낸다. 두 달 전 시세를 "지금 성지 가격" 이라고
  *    글에 적으면 그건 틀린 숫자다 — 그 지역을 빼는 편이 낫다.
+ * ⚠️ 빌려 온 표(`ref_region`)도 뺀다. 같은 값을 두 지역의 시세로 세게 된다.
  */
 export async function listLatestSheets(withinDays: number): Promise<SiseSheet[]> {
   const rows = await query<SheetRow>(
     `SELECT * FROM sise_sheets s
-      WHERE s.id = (SELECT s2.id FROM sise_sheets s2 WHERE s2.region = s.region
+      WHERE s.id = (SELECT s2.id FROM sise_sheets s2 WHERE s2.region = s.region AND s2.ref_region IS NULL
                      ORDER BY s2.dated_on DESC, s2.id DESC LIMIT 1)
         AND s.dated_on >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
       ORDER BY s.dated_on DESC, s.region`,
@@ -101,11 +117,12 @@ export async function listLatestSheets(withinDays: number): Promise<SiseSheet[]>
  *
  * **새 시세표를 넣기 전에** 부른다. 넣은 뒤에 부르면 자기 자신을 집는다.
  * 기준일이 같은 날 두 장이 올라올 수 있어 같은 날짜면 나중에 넣은 것을 고른다.
+ * 빌려 온 표는 건너뛴다 — 다른 지역 값과 견주면 있지도 않은 변동이 나온다.
  */
 export async function findPreviousSheet(region: string, datedOn: string): Promise<SiseSheet | null> {
   const row = await queryOne<SheetRow>(
     `SELECT * FROM sise_sheets
-      WHERE region = ? AND dated_on <= ?
+      WHERE region = ? AND dated_on <= ? AND ref_region IS NULL
       ORDER BY dated_on DESC, id DESC
       LIMIT 1`,
     [region, datedOn],
@@ -331,7 +348,8 @@ export async function deleteReport(id: number): Promise<boolean> {
 }
 
 export async function increaseViews(id: number) {
-  await execute('UPDATE sise_reports SET views = views + 1 WHERE id = ?', [id]);
+  // updated_at 을 그대로 둔다 — ON UPDATE 라 안 적으면 '방금 수정됨' 이 되고, 그 값이 사이트맵 lastmod 로 나간다
+  await execute('UPDATE sise_reports SET views = views + 1, updated_at = updated_at WHERE id = ?', [id]);
 }
 
 

@@ -676,6 +676,14 @@ const steps = [
          MODIFY COLUMN write_mode ENUM('editor','photo','simple') NOT NULL DEFAULT 'editor'`,
     ],
   },
+  {
+    name: 'sise_sheets.ref_region — 가까운 지역에서 빌려 온 시세표',
+    check: (c) => hasColumn(c, 'sise_sheets', 'ref_region'),
+    sql: [
+      `ALTER TABLE sise_sheets
+         ADD COLUMN ref_region VARCHAR(20) NULL COMMENT '빌려 온 지역. NULL 이면 그 지역의 시세표' AFTER note`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

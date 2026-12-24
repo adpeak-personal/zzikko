@@ -248,7 +248,8 @@ export async function getPostIncludingDeleted(id: number): Promise<Post | null> 
 
 /** 상세를 열 때 조회수 +1 */
 export async function increaseViews(id: number) {
-  await execute('UPDATE posts SET views = views + 1 WHERE id = ?', [id]);
+  // updated_at 을 그대로 둔다 — ON UPDATE 라 안 적으면 '방금 수정됨' 이 되고, 그 값이 사이트맵 lastmod 로 나간다
+  await execute('UPDATE posts SET views = views + 1, updated_at = updated_at WHERE id = ?', [id]);
 }
 
 export interface NewPost {
@@ -464,10 +465,10 @@ export async function toggleLike(postId: number, userId: number): Promise<{ like
 
     if (liked) {
       await conn.execute('DELETE FROM post_likes WHERE post_id = ? AND user_id = ?', [postId, userId]);
-      await conn.execute('UPDATE posts SET likes = GREATEST(likes - 1, 0) WHERE id = ?', [postId]);
+      await conn.execute('UPDATE posts SET likes = GREATEST(likes - 1, 0), updated_at = updated_at WHERE id = ?', [postId]);
     } else {
       await conn.execute('INSERT INTO post_likes (post_id, user_id) VALUES (?, ?)', [postId, userId]);
-      await conn.execute('UPDATE posts SET likes = likes + 1 WHERE id = ?', [postId]);
+      await conn.execute('UPDATE posts SET likes = likes + 1, updated_at = updated_at WHERE id = ?', [postId]);
     }
 
     const [after] = await conn.execute('SELECT likes FROM posts WHERE id = ?', [postId]);

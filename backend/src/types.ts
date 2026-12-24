@@ -296,6 +296,8 @@ export interface SiseSheet extends SiseSheetDraft {
   /** 시세 기준일 (YYYY-MM-DD) */
   datedOn: string;
   imageUrl: string;
+  /** 가까운 지역에서 빌려 온 표면 그 지역. null 이면 이 지역의 시세표 */
+  refRegion: string | null;
   createdAt: string;
 }
 

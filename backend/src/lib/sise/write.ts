@@ -51,8 +51,8 @@ export const regionSlug = (region: string) => SLUGS[region] ?? region;
 const ReportSchema = z.object({
   title: z
     .string()
-    .describe('검색에 걸릴 제목. 지역과 날짜를 반드시 넣는다. 예: "수원 휴대폰 성지 시세 (11월 20일 기준)"'),
-  summary: z.string().describe('검색 결과에 뜰 두 문장 요약. 160자 안쪽.'),
+    .describe('검색에 걸릴 제목. 지역을 맨 앞에 넣고 날짜는 넣지 않는다. 예: "수원 휴대폰 성지 시세 — 갤럭시 S26 번호이동 페이백"'),
+  summary: z.string().describe('검색 결과에 뜰 두 문장 요약. 160자 안쪽. 날짜는 넣지 않는다.'),
   lead: z
     .string()
     .describe('도입 3~4문장. 블로그 글 첫 문단처럼 자연스럽게. 이번 시세가 어떤 분위기인지.'),
@@ -82,6 +82,8 @@ export interface WriteInput {
   note: string;
   comparison: SiseComparison | null;
   previousDate: string | null;
+  /** 가까운 지역 시세표를 빌려 쓰면 그 지역. 이때 숫자는 전부 이 지역의 값이다 */
+  refRegion?: string | null;
 }
 
 /**
@@ -135,13 +137,16 @@ export async function writeReport(
   };
 }
 
-export function defaultTitle({ region, datedOn }: { region: string; datedOn: string }) {
-  const [, month, day] = datedOn.split('-');
-  return `${region} 휴대폰 성지 시세 (${Number(month)}월 ${Number(day)}일 기준)`;
+/**
+ * 제목과 요약에 날짜를 넣지 않는다. 지역당 글이 하나라 며칠 갱신을 못 하면 검색 결과에
+ * 지난 날짜가 그대로 떠서 안 누른다. 기준일은 본문 맨 위와 표 제목에 늘 보인다.
+ */
+export function defaultTitle({ region }: { region: string }) {
+  return `${region} 휴대폰 성지 시세`;
 }
 
 function buildPrompt(input: WriteInput): string {
-  const { region, datedOn, rows, note, comparison, previousDate } = input;
+  const { region, datedOn, rows, note, comparison, previousDate, refRegion } = input;
   const lines: string[] = [];
   const lowest = lowestByModel(rows);
 
@@ -171,9 +176,21 @@ function buildPrompt(input: WriteInput): string {
     '- 링크를 글에 쓰지 마라. 화면이 알아서 붙인다.',
     '- **자료가 없다는 말을 글에 쓰지 마라.** "제가 가진 자료로는 말씀드릴 수 없다" 같은 문장은',
     '  읽는 사람에게 아무 쓸모가 없다. 쓸 게 없으면 그냥 그 얘기를 안 하면 된다.',
-    '',
-    `## ${datedOn} ${region} 시세 — 기종별 가장 싼 조건`,
   );
+
+  if (refRegion) {
+    lines.push(
+      '',
+      `## 이 글의 숫자는 ${refRegion} 시세다`,
+      `- ${region}에 따로 공개된 시세표를 찾지 못해, 가까운 ${refRegion} 시세표를 참고로 쓴다.`,
+      `- **lead 와 summary 에서 이 사실을 분명히 밝힌다.** 예: "${region}은 따로 공개된 시세표가 없어 가까운 ${refRegion} 시세로 정리했습니다."`,
+      `- 값을 말할 때는 "${refRegion} 기준"이라고 쓴다. **"${region}에서 얼마", "${region} 시세는 얼마" 라고 쓰지 마라.** ${region}의 값은 우리도 모른다.`,
+      `- ${region}에서 찾는 사람이 이 값을 어떻게 써먹을지에 맞춰 쓴다. 매장에 물어볼 기종·통신사·가입유형·요금제를 고르는 기준으로.`,
+      `- ${region}과 ${refRegion}의 거리·교통·상권, 두 지역의 가격 차이는 지어내지 마라. "가깝다" 까지만 쓴다.`,
+    );
+  }
+
+  lines.push('', `## ${datedOn} ${refRegion ?? region} 시세 — 기종별 가장 싼 조건`);
 
   // ⚠️ 자르지 말 것. 싼 순서로 16개만 넘기던 동안 비싼 폴더블이 통째로 빠져서,
   //    모델이 변화 목록에 있던 LG U+ 값(86)을 최저가라고 썼다(실제 최저가는 KT 74).
@@ -243,6 +260,8 @@ function buildPrompt(input: WriteInput): string {
     }
     if (comparison.added.length) lines.push('', `새로 들어온 기종: ${comparison.added.join(', ')}`);
     if (comparison.removed.length) lines.push(`빠진 기종: ${comparison.removed.join(', ')}`);
+  } else if (refRegion) {
+    lines.push('', '## 변화', '지난 시세와 견주지 않는다. 변화 이야기는 쓰지 마라.');
   } else {
     lines.push('', '## 변화', '이 지역의 첫 기록이라 견줄 지난 시세가 없다. 변화 이야기는 쓰지 마라.');
   }
@@ -265,8 +284,9 @@ function buildPrompt(input: WriteInput): string {
     '5. **왜 성지가 더 싼가** — 위 배경 설명을 블로그 말투로 풀어서.',
     '',
     '## 쓸 것',
-    '- title: 지역과 날짜가 앞에 오는 제목.',
-    '- summary: 검색 결과에 뜰 두 문장.',
+    `- title: "${region} 휴대폰 성지 시세" 로 시작하는 제목. **날짜는 넣지 마라.**`,
+    '- summary: 검색 결과에 뜰 두 문장. **연·월·일을 적지 마라** ("12월 23일 기준", "지난 12월 18일과 비교하면" 모두).',
+    '  지난 시세와 견줄 때는 "지난 기록과 비교하면"이라고 쓴다. 기준일은 화면이 따로 보여 준다.',
     '- lead: 블로그 첫 문단처럼 3~4문장.',
     '- blocks: 위 뼈대대로 4~6덩어리. 각 덩어리는 문단 2~4개.',
     '- closing: 2~3문장. 재고·조건은 바뀔 수 있으니 확인하라는 당부까지.',

@@ -58,6 +58,9 @@ export default async function SiseListPage() {
                       {report.sheet.region}
                     </span>
                     <span className="text-xs text-gray-400">{formatDate(report.sheet.datedOn)} 기준</span>
+                    {report.sheet.refRegion && (
+                      <span className="text-xs text-gray-400">· {report.sheet.refRegion} 시세표 참고</span>
+                    )}
                   </div>
 
                   <h2 className="mt-1.5 text-[17px] font-bold leading-snug text-gray-900">{report.title}</h2>

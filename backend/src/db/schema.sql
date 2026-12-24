@@ -421,6 +421,8 @@ CREATE TABLE sise_sheets (
   -- price 단위는 만원, 음수는 페이백 (-23 = 23만원 페이백)
   rows_json  JSON         NOT NULL,
   note       VARCHAR(300) NOT NULL DEFAULT '' COMMENT '표 상단 조건문 (유심 이동 할인 등)',
+  -- 그 지역 시세표가 없어 가까운 지역 것을 빌려 온 표. 숫자는 이 지역의 값이 아니다
+  ref_region VARCHAR(20)  NULL COMMENT '빌려 온 지역. NULL 이면 그 지역의 시세표',
   created_by INT UNSIGNED NULL,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
