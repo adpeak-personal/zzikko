@@ -1,23 +1,31 @@
 import type { Metadata } from 'next';
-import { Coins, MessageSquareText, Search, Upload } from 'lucide-react';
+import { Coins, MessageSquareText, Search, Zap } from 'lucide-react';
 import { SellerApplyForm } from './SellerApplyForm';
 
 export const metadata: Metadata = {
   title: '판매자 입점 신청',
-  description: '성지 시세표에 우리 매장 조건을 무료로 올리세요. 조건만 보내주시면 찍고가 대신 올려드립니다.',
+  description: '입점비 0원, 시세표 등록도 무료입니다. 우리 매장 조건을 직접 올리고 지역에서 찾는 손님을 받으세요.',
   alternates: { canonical: '/seller' },
 };
 
+/**
+ * ⚠️ **"저희가 대신 올려드립니다" 라고 쓰지 말 것** (2026-12-24에 전부 걷어냈다).
+ *    시세표는 **매장이 직접** 올린다. 대신 올려주겠다고 적어 두면 들어온 사장님이 조건만
+ *    카톡으로 보내고 기다리게 되는데, 그걸 받아 올려 줄 사람이 없다.
+ *
+ * ⚠️ **무료는 "입점비와 시세표 등록" 까지만 약속한다.** 나중에 신청·판매 건당 상품이 생길 수
+ *    있어서, "앞으로도 전부 무료" 같은 말을 적으면 지키지 못할 약속이 된다.
+ */
 const BENEFITS = [
   {
     icon: Coins,
-    title: '수수료 0원',
-    body: '입점비도 광고비도 없습니다. 초기 입점 매장은 앞으로도 계속 무료입니다.',
+    title: '입점비 0원',
+    body: '입점비도, 시세표 등록비도 받지 않습니다. 매장 페이지를 만들고 조건을 올리는 데 드는 돈이 없습니다.',
   },
   {
-    icon: Upload,
-    title: '올리는 건 저희가',
-    body: '매일 시세표 만들 필요 없습니다. 쓰시던 그대로 카톡으로 보내주시면 저희가 올려드립니다.',
+    icon: Zap,
+    title: '올리면 바로 반영',
+    body: '매장에서 직접 올리시니 누구를 거치지 않습니다. 조건이 바뀌면 고쳐서 올린 그대로 손님에게 보입니다.',
   },
   {
     icon: Search,
@@ -34,11 +42,15 @@ const BENEFITS = [
 const FAQ = [
   {
     q: '정말 공짜인가요?',
-    a: '네. 지금은 시세표를 채우는 게 먼저라 받을 생각이 없습니다. 나중에 유료 상품이 생기더라도 초기 입점 매장은 계속 무료로 씁니다.',
+    a: '입점비와 시세표 등록비는 0원이고, 이건 계속 0원으로 둘 생각입니다. 나중에 따로 유료 상품이 생기더라도 그건 원하시는 분만 쓰시는 것이고, 입점해서 조건을 올리는 일 자체에는 돈을 받지 않습니다.',
+  },
+  {
+    q: '시세표는 누가 올리나요?',
+    a: '매장에서 직접 올리십니다. 승인되면 성지 시세표 게시판에 글쓰기가 열리고, 쓰시던 표를 사진으로 올리거나 기종과 금액을 적어 올리시면 됩니다. 몇 분이면 됩니다.',
   },
   {
     q: '조건이 경쟁 매장에 다 보이는 거 아닌가요?',
-    a: '시세표 성격상 공개가 기본이지만, 원하시면 할부원금을 가리고 "문의" 로만 올려드립니다. 어느 선까지 공개할지는 매장에서 정하시면 됩니다.',
+    a: '시세표 성격상 공개가 기본이지만, 공개 범위는 매장에서 정하시면 됩니다. 할부원금을 적지 않고 "문의" 로만 올리셔도 됩니다.',
   },
   {
     q: '지금 회원이 얼마나 되나요?',
@@ -46,7 +58,7 @@ const FAQ = [
   },
   {
     q: '매일 올려야 하나요?',
-    a: '아닙니다. 조건이 바뀔 때만 보내주시면 됩니다. 오래된 시세표는 자동으로 뒤로 내려갑니다.',
+    a: '아닙니다. 조건이 바뀔 때만 올리시면 됩니다. 오래된 시세표는 자동으로 뒤로 내려갑니다.',
   },
 ];
 
@@ -56,13 +68,13 @@ export default function SellerPage() {
       <section className="rounded-2xl bg-zz-600 px-6 py-10 text-center text-white sm:px-10 sm:py-14">
         <p className="text-sm font-semibold text-zz-100">성지 운영하세요?</p>
         <h1 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
-          우리 매장 조건,
+          입점비 0원,
           <br />
-          찍고에 무료로 올려드립니다.
+          시세표 등록도 무료입니다.
         </h1>
         <p className="mt-4 text-[15px] leading-relaxed text-zz-50 sm:text-base">
-          카톡으로 쓰시던 시세표 그대로 보내주세요.
-          <br className="hidden sm:block" /> 입력도, 정리도 저희가 합니다.
+          우리 매장 조건을 직접 올리고,
+          <br className="hidden sm:block" /> 우리 동네에서 찾는 손님을 받으세요.
         </p>
         <a
           href="#apply"
@@ -90,8 +102,10 @@ export default function SellerPage() {
           {[
             ['신청', '아래 폼에 연락처만 남겨주세요. 가입 안 하셔도 됩니다.'],
             ['연락', '영업일 1~2일 안에 전화드려 조건과 공개 범위를 맞춥니다.'],
-            ['등록', '매장 페이지를 만들고 첫 시세표를 올려드립니다.'],
-            ['운영', '조건이 바뀔 때만 카톡으로 보내주세요. 바로 반영됩니다.'],
+            // ⚠️ 가입 단계를 빼지 말 것 — 승인은 신청서의 번호로 회원을 찾아 붙인다.
+            //    같은 번호로 가입돼 있지 않으면 승인해도 글을 쓸 수 없다.
+            ['가입', '신청하신 번호로 회원가입해 주세요. 그 번호로 매장을 연결합니다.'],
+            ['시작', '승인하는 즉시 매장 페이지가 생기고, 바로 시세표를 올리실 수 있습니다.'],
           ].map(([title, body], index) => (
             <li key={title} className="flex gap-3.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zz-600 text-sm font-bold text-white">

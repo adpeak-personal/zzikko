@@ -5,8 +5,6 @@ import { Check } from 'lucide-react';
 import { ApiError, apiFetch } from '@/lib/api';
 
 const REGIONS = ['서울', '경기·인천', '부산', '대구', '대전', '광주', '강원', '제주'];
-const CARRIERS = ['SKT', 'KT', 'LG U+', '알뜰폰'];
-const CHANNELS = ['카카오톡', '네이버 밴드', '오픈채팅', '뽐뿌·카페', '블로그', '없음'];
 
 const inputClass =
   'mt-1 w-full rounded-xl border border-gray-200 px-4 py-3 text-[15px] outline-none focus:border-zz-400';
@@ -21,7 +19,7 @@ function Done() {
       <p className="mt-2 text-[15px] leading-relaxed text-gray-600">
         영업일 기준 <b>1~2일 안에</b> 남겨주신 번호로 연락드리겠습니다.
         <br />
-        시세표는 저희가 대신 올려드리니 조건만 보내주시면 됩니다.
+        승인되면 바로 시세표를 올리실 수 있습니다.
       </p>
     </div>
   );
@@ -44,10 +42,6 @@ export function SellerApplyForm() {
       phone: String(data.get('phone') ?? ''),
       region: String(data.get('region') ?? ''),
       area: String(data.get('area') ?? ''),
-      // 체크박스는 getAll 로 묶어야 여러 개가 다 들어온다
-      carriers: data.getAll('carriers').map(String),
-      channel: String(data.get('channel') ?? ''),
-      message: String(data.get('message') ?? ''),
     };
 
     setBusy(true);
@@ -104,41 +98,6 @@ export function SellerApplyForm() {
           <input name="area" maxLength={60} placeholder="강남구" className={inputClass} />
         </label>
       </div>
-
-      <fieldset className="mt-4">
-        <legend className="text-sm font-semibold text-gray-600">취급 통신사</legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {CARRIERS.map((carrier) => (
-            <label
-              key={carrier}
-              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 px-3.5 py-2 text-sm text-gray-700 has-checked:border-zz-500 has-checked:bg-zz-50 has-checked:font-semibold has-checked:text-zz-700"
-            >
-              <input type="checkbox" name="carriers" value={carrier} className="accent-zz-600" />
-              {carrier}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <label className="mt-4 block text-sm font-semibold text-gray-600">
-        지금 조건은 어디에 올리세요?
-        <select name="channel" defaultValue="카카오톡" className={inputClass}>
-          {CHANNELS.map((channel) => (
-            <option key={channel}>{channel}</option>
-          ))}
-        </select>
-      </label>
-
-      <label className="mt-3 block text-sm font-semibold text-gray-600">
-        하고 싶은 말
-        <textarea
-          name="message"
-          rows={4}
-          maxLength={1000}
-          placeholder="궁금한 점이나 요청사항을 자유롭게 적어주세요."
-          className={`${inputClass} resize-y leading-relaxed`}
-        />
-      </label>
 
       {error && (
         <p role="alert" className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">

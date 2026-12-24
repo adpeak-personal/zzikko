@@ -373,6 +373,7 @@ CREATE TABLE seller_applications (
   message    TEXT         NULL COMMENT '하고 싶은 말',
   status     ENUM('신청','연락중','승인','보류') NOT NULL DEFAULT '신청',
   memo       TEXT         NULL COMMENT '운영진 메모 — 신청자에게 보이지 않는다',
+  shop_id    INT UNSIGNED NULL COMMENT '승인하면서 만든 매장 — 있으면 이미 판매자로 전환됐다',
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

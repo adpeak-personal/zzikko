@@ -233,13 +233,27 @@ export interface SellerApplication {
   phone: string;
   region: string;
   area: string | null;
+  /** ⚠️ 아래 셋은 **더 이상 받지 않는다**(2026-12-24). 예전 기록을 보여주려고 남겨 둔 칸이다 */
   carriers: string[];
   channel: string | null;
   message: string | null;
   status: SellerApplicationStatus;
   memo: string | null;
+  /** 승인하면서 만든 매장. 있으면 이미 판매자로 전환된 것이다 */
+  shopId: number | null;
   createdAt: string;
 }
+
+/**
+ * '승인' 으로 바꿨을 때 서버가 함께 돌려주는 전환 결과 (`backend/src/lib/seller.ts`).
+ *
+ * `no-account` 는 그 번호로 가입한 회원이 없다는 뜻이다 — 승인은 남아 있고, 나중에 그 번호로
+ * 가입하면 자동으로 붙는다.
+ */
+export type Activated =
+  | { ok: true; shopId: number; userId: number }
+  | { ok: false; reason: 'no-account' }
+  | { ok: false; reason: 'already'; shopId: number };
 
 /* ── 시세 리포트 (SEO·GEO) ───────────────────────────────────────────
  * 사이트 게시판(posts)과 분리된 콘텐츠다. /sise 목록과 상세에만 나온다.

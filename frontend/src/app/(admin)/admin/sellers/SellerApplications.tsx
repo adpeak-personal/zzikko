@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn, formatRelative } from '@/lib/utils';
-import type { SellerApplication, SellerApplicationStatus } from '@/lib/types';
+import type { Activated, SellerApplication, SellerApplicationStatus } from '@/lib/types';
 
 const STATUSES: SellerApplicationStatus[] = ['신청', '연락중', '승인', '보류'];
 
@@ -27,10 +27,26 @@ function Row({ item, onChanged }: { item: SellerApplication; onChanged: (message
   const [memo, setMemo] = useState(item.memo ?? '');
   const [saving, setSaving] = useState(false);
 
+  /**
+   * ⚠️ **'승인' 을 누르면 서버가 그 자리에서 판매자로 만든다**(`lib/seller.ts`).
+   *    그 결과를 `activated` 로 받아 알려 준다 — 말해 주지 않으면 승인이 끝난 줄 알지만
+   *    정작 그 사장님은 글을 못 쓰는 상태가 된다. 가장 흔한 원인은 **아직 가입을 안 한 것**이다.
+   */
   const patch = async (body: Record<string, unknown>) => {
     setSaving(true);
     try {
-      await apiFetch(`/admin/seller-applications/${item.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+      const saved = await apiFetch<SellerApplication & { activated: Activated | null }>(
+        `/admin/seller-applications/${item.id}`,
+        { method: 'PATCH', body: JSON.stringify(body) },
+      );
+      const done = saved.activated;
+      if (done && !done.ok && done.reason === 'no-account') {
+        onChanged(
+          `승인했지만 ${formatPhone(item.phone)} 으로 가입한 회원이 없어 매장을 만들지 못했습니다. ` +
+            '그 번호로 회원가입하면 자동으로 판매자가 됩니다.',
+        );
+        return;
+      }
       onChanged();
     } catch (err) {
       onChanged(err instanceof ApiError ? err.message : '바꾸지 못했습니다.');
@@ -58,10 +74,26 @@ function Row({ item, onChanged }: { item: SellerApplication; onChanged: (message
         {item.area ? ` ${item.area}` : ''}
       </p>
 
-      <p className="mt-1 text-xs text-gray-400">
-        {item.carriers.length > 0 ? item.carriers.join(' · ') : '통신사 미선택'}
-        {item.channel ? ` · 지금은 ${item.channel}` : ''}
-      </p>
+      {/* 지금은 안 받는 항목이지만 예전 신청서에는 들어 있다 — 있을 때만 보여준다 */}
+      {(item.carriers.length > 0 || item.channel) && (
+        <p className="mt-1 text-xs text-gray-400">
+          {item.carriers.join(' · ')}
+          {item.channel ? `${item.carriers.length > 0 ? ' · ' : ''}지금은 ${item.channel}` : ''}
+        </p>
+      )}
+
+      {item.status === '승인' && (
+        <p
+          className={cn(
+            'mt-2 rounded-lg px-3 py-2 text-xs font-semibold',
+            item.shopId ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
+          )}
+        >
+          {item.shopId
+            ? `매장 연결 완료 — 시세표를 올릴 수 있습니다 (매장 #${item.shopId})`
+            : '가입 대기 — 신청하신 번호로 회원가입하면 자동으로 판매자가 됩니다'}
+        </p>
+      )}
 
       {item.message && (
         <p className="mt-2 whitespace-pre-line rounded-lg bg-gray-50 px-3 py-2 text-sm leading-relaxed text-gray-700">

@@ -621,6 +621,14 @@ const steps = [
       await c.query(sql);
     },
   },
+  {
+    name: 'seller_applications.shop_id — 승인하면서 만든 매장',
+    check: (c) => hasColumn(c, 'seller_applications', 'shop_id'),
+    sql: [
+      `ALTER TABLE seller_applications
+         ADD COLUMN shop_id INT UNSIGNED NULL COMMENT '승인하면서 만든 매장 — 있으면 이미 판매자로 전환됐다'`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

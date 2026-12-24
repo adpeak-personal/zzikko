@@ -103,3 +103,19 @@ export async function countRecentUsers(days = 7): Promise<number> {
   );
   return row?.total ?? 0;
 }
+
+/**
+ * 번호로 회원 찾기 — 입점 신청을 승인할 때 신청자의 계정을 찾는 데 쓴다.
+ *
+ * ⚠️ **카카오로 가입한 회원은 `phone_hash` 가 NULL 이라 안 걸린다.** 이메일 가입만
+ *    휴대폰 인증을 거치기 때문이다(`lib/phone.ts`). 판매자는 번호가 확인된 계정이어야
+ *    하므로 이게 맞는 동작이다 — 카카오로 가입한 사장님은 이메일로 다시 가입해야 한다.
+ */
+export async function findByPhoneHash(phoneHash: string) {
+  return queryOne<UserRow>('SELECT * FROM users WHERE phone_hash = ?', [phoneHash]);
+}
+
+/** 입점 승인 — 역할을 판매자로 올리고 매장을 붙인다 (`lib/seller.ts` 에서만 부른다) */
+export async function makeSeller(userId: number, shopId: number): Promise<void> {
+  await execute("UPDATE users SET role = '판매자', shop_id = ? WHERE id = ?", [shopId, userId]);
+}

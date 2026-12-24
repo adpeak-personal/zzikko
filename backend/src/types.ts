@@ -227,6 +227,7 @@ export interface SellerApplication {
   phone: string;
   region: string;
   area: string | null;
+  /** ⚠️ 아래 셋은 **더 이상 받지 않는다**(2026-12-24). 예전 기록을 보여주려고 남겨 둔 칸이다 */
   carriers: string[];
   /** 지금 조건을 올리는 곳 — 카톡 · 밴드 · 뽐뿌 … */
   channel: string | null;
@@ -234,6 +235,8 @@ export interface SellerApplication {
   status: SellerApplicationStatus;
   /** 운영진 메모 — 신청자에게 보이지 않는다 */
   memo: string | null;
+  /** 승인하면서 만든 매장. 있으면 이미 판매자로 전환된 것이다 */
+  shopId: number | null;
   createdAt: string;
 }
 
