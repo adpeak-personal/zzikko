@@ -16,6 +16,11 @@ interface Card { title: string; source: string; columns: string[]; rows: string[
 interface Section { text: string; card: Card }
 /** `title` 이 비면 주소를 그대로 적고, 있으면 그 글자에 링크를 건다 */
 interface SourceLink { title: string; url: string }
+/** 새 원고에 기본으로 들어가는 맨 아래 링크. 화면에서 고치거나 지울 수 있다 */
+const DEFAULT_LINK: SourceLink = {
+  title: '더 자세한 내용은 찍고 사이트에서 만날 수 있습니다',
+  url: 'https://zzikko.co.kr',
+};
 /** 링크 칸을 잘못 채웠을 때 — 사람에게 그대로 보여 줄 말이 들어 있다 */
 class LinkError extends Error {}
 interface Draft {
@@ -224,7 +229,7 @@ function DraftPreview({ item, notice, onClose, onSaved }: {
               </div>
             )}
             {!editing && canEdit && !item.payload.links?.length && (
-              <button type="button" className="text-sm text-zz-600 underline" onClick={() => setEditing(true)}>링크 넣기</button>
+              <button type="button" className="text-sm text-zz-600 underline" onClick={() => { setLinks([DEFAULT_LINK]); setEditing(true); }}>링크 넣기</button>
             )}
           </div>
           <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
@@ -314,7 +319,7 @@ export function BlogDraftAdmin({ profiles, kinds, sources, queue }: {
   const [sourceList, setSourceList] = useState(sources);
   const [sourceId, setSourceId] = useState('');
   const [profileId, setProfileId] = useState('');
-  const [links, setLinks] = useState<SourceLink[]>([]);
+  const [links, setLinks] = useState<SourceLink[]>([DEFAULT_LINK]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<QueuedDraft | null>(null);
@@ -393,8 +398,8 @@ export function BlogDraftAdmin({ profiles, kinds, sources, queue }: {
       }),
     });
     setDraft(null);
-    // 비워 둔다 — 남아 있으면 다음 블로그 원고에 모르고 같은 링크가 들어간다
-    setLinks([]);
+    // 기본 링크만 남긴다 — 따로 넣은 링크가 남아 있으면 다음 블로그 원고에 모르고 들어간다
+    setLinks([DEFAULT_LINK]);
     setMessage(current.written
       ? '승인 대기로 저장했어요. 읽어보고 상태를 작성 대기로 바꾸면 작업기가 작성해요.'
       : '승인 대기로 저장했어요. AI 를 부르지 못해 틀 문장으로 만들었으니, 고치지 않고 여러 블로그에 올리지 마세요.');
