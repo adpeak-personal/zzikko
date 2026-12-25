@@ -73,7 +73,8 @@ export default async function BoardPage({ params, searchParams }: Params) {
   // 기사·기종·요금제는 게시글이 아니라서 글쓰기·말머리 칩·페이지 번호·검색을 쓰지 않는다
   const isContentBoard = board.type === 'news' || board.type === 'spec' || board.type === 'plan';
   // 관리자 전용 게시판은 운영진에게만 글쓰기 버튼을 보인다(막는 건 백엔드가 한다)
-  const canWrite = !isContentBoard && (!board.adminOnly || (await getCurrentUser())?.role === '운영진');
+  const role = board.adminOnly || board.sellerOnly ? (await getCurrentUser())?.role : undefined;
+  const canWrite = !isContentBoard && (!board.adminOnly || role === '운영진');
 
   const hrefWith = (next: Record<string, string | undefined>) => {
     const search = new URLSearchParams();
@@ -125,10 +126,18 @@ export default async function BoardPage({ params, searchParams }: Params) {
       </div>
 
       {board.sellerOnly && (
-        <p className="mb-4 flex items-start gap-2 rounded-lg bg-shop-50 px-4 py-3 text-sm leading-relaxed text-shop-700">
-          <Tag tone="shop">판매자 전용</Tag>
-          인증된 판매자만 글을 쓸 수 있는 게시판입니다. 조건 문의는 댓글로 남겨주세요.
-        </p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-shop-50 px-4 py-3 text-sm leading-relaxed text-shop-700">
+          <p className="flex min-w-0 items-start gap-2">
+            <Tag tone="shop">판매자 전용</Tag>
+            <span>인증된 판매자만 글을 쓸 수 있는 게시판입니다. 조건 문의는 댓글로 남겨주세요.</span>
+          </p>
+          {/* 이미 판매자인 사람에게는 신청하라고 하지 않는다 */}
+          {role !== '판매자' && (
+            <Link href="/seller" className="shrink-0 font-bold underline underline-offset-2 hover:no-underline">
+              판매자 신청하기 →
+            </Link>
+          )}
+        </div>
       )}
 
       {board.categories && !isContentBoard && (

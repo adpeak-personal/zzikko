@@ -45,7 +45,7 @@ const WRITE_MODE_LABEL: Record<WriteMode, string> = {
   qna: '질문 (기종·통신사 선택 + 캡처)',
 };
 
-/** 말머리 입력 — 칩으로 보여주고 Enter 로 추가 */
+/** 카테고리 입력 — 칩으로 보여주고 Enter 로 추가 */
 function CategoryInput({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
   const [draft, setDraft] = useState('');
 
@@ -71,17 +71,28 @@ function CategoryInput({ value, onChange }: { value: string[]; onChange: (next: 
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
+          // 한글을 조합하는 중의 키는 글자를 확정하는 것이다 — 여기서 넣으면 마지막 글자가 따로 떨어진다
+          if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') {
-            e.preventDefault(); // 폼 제출 대신 말머리 추가
+            e.preventDefault(); // 폼 제출 대신 카테고리 추가
             add();
           }
           // 빈 입력에서 Backspace 면 마지막 칩 삭제
           if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1));
         }}
         onBlur={add}
-        placeholder={value.length ? '추가…' : '말머리 없음 (입력 후 Enter)'}
+        maxLength={40}
+        aria-label="카테고리 추가"
+        placeholder={value.length ? '추가…' : '예: 유심, 휴대폰 성지, 인터넷·TV'}
         className="min-w-24 flex-1 bg-transparent py-0.5 text-sm outline-none"
       />
+      <button
+        type="button"
+        onClick={add}
+        className="shrink-0 rounded border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 hover:border-gray-400"
+      >
+        추가
+      </button>
     </div>
   );
 }
@@ -172,7 +183,7 @@ function BoardCard({ board, move }: { board: AdminBoard; move: Move }) {
             <span className="block truncate text-sm font-semibold text-gray-900">{board.name}</span>
             <span className="mt-0.5 block truncate text-xs text-gray-400">
               /{board.slug} · {TYPE_LABEL[board.type]} · {WRITE_MODE_SHORT[board.writeMode]}
-              {board.categories?.length ? ` · 말머리 ${board.categories.length}개` : ' · 말머리 없음'}
+              {board.categories?.length ? ` · 카테고리 ${board.categories.length}개` : ' · 카테고리 없음'}
               {board.sellerOnly ? ' · 판매자 전용' : ''}
               {board.adminOnly ? ' · 관리자 전용' : ''}
             </span>
@@ -218,7 +229,7 @@ function BoardCard({ board, move }: { board: AdminBoard; move: Move }) {
               <Link href={CONTENT_ADMIN[type as keyof typeof CONTENT_ADMIN].href} className="font-bold underline">
                 {CONTENT_ADMIN[type as keyof typeof CONTENT_ADMIN].label}
               </Link>{' '}
-              에서 등록·수정하세요. 아래 글 작성 방식과 말머리는 적용되지 않습니다.
+              에서 등록·수정하세요. 아래 글 작성 방식과 카테고리는 적용되지 않습니다.
             </p>
           ) : null}
 
@@ -281,12 +292,12 @@ function BoardCard({ board, move }: { board: AdminBoard; move: Move }) {
           </label>
 
           <div>
-            <span className="text-xs font-medium text-gray-600">말머리</span>
+            <span className="text-xs font-medium text-gray-600">카테고리</span>
             <div className="mt-1">
               <CategoryInput value={categories} onChange={setCategories} />
             </div>
             <p className="mt-1 text-[11px] text-gray-400">
-              목록 첫 칸에 표시됩니다. 비워두면 글쓰기에서 말머리 선택이 사라지고 목록에는 &apos;일반&apos;으로 나옵니다.
+              게시판 위쪽 버튼과 글쓰기 선택 칸에 나옵니다. 하나씩 입력해 추가하고 아래 <b>저장</b>을 눌러 주세요. 비워두면 글쓰기에서 카테고리 선택이 사라지고 목록에는 &apos;일반&apos;으로 나옵니다.
             </p>
           </div>
 
@@ -527,7 +538,7 @@ function AddBoardForm({ groupId }: { groupId: number }) {
         <span className="text-xs font-medium text-gray-600">설명</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} className={field} />
       </label>
-      <p className="text-[11px] text-gray-400">말머리·판매자 전용은 만든 뒤 게시판을 펼쳐서 정합니다.</p>
+      <p className="text-[11px] text-gray-400">카테고리·판매자 전용은 만든 뒤 게시판을 펼쳐서 정합니다.</p>
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">

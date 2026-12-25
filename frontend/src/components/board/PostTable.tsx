@@ -6,7 +6,7 @@ import { formatNumber, formatRelative, thumbTone } from '@/lib/utils';
 
 /**
  * 일반 게시판 목록 — 데스크톱은 표, 모바일은 리스트.
- * 첫 칸은 말머리(전체글보기에서는 게시판 이름)다. 댓글 수는 제목에 바로 붙이고,
+ * 첫 칸은 카테고리(전체글보기에서는 게시판 이름)다. 댓글 수는 제목에 바로 붙이고,
  * 이미지가 있으면 제목 칸 오른쪽 끝에 아이콘만 둔다.
  */
 export function PostTable({
@@ -27,7 +27,7 @@ export function PostTable({
       <table className="hidden w-full text-sm md:table">
         <thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
           <tr>
-            <th className="w-28 py-3 font-medium">{showBoard ? '게시판' : '말머리'}</th>
+            <th className="w-28 py-3 font-medium">{showBoard ? '게시판' : '카테고리'}</th>
             <th className="py-3 text-left font-medium">제목</th>
             <th className="w-36 py-3 text-left font-medium">작성자</th>
             <th className="w-20 py-3 font-medium">작성일</th>
@@ -86,7 +86,7 @@ function Row({
   boardNames: Record<string, string>;
 }) {
   const author = post.author;
-  // 전체글보기에서는 말머리 대신 어느 게시판 글인지가 더 중요하다
+  // 전체글보기에서는 카테고리 대신 어느 게시판 글인지가 더 중요하다
   const label = showBoard ? boardNames[post.boardSlug] : post.category;
 
   return (
@@ -97,7 +97,7 @@ function Row({
         ) : label ? (
           <span className="text-xs font-medium text-zz-600">{label}</span>
         ) : (
-          // 말머리가 없는 게시판(자유게시판 등)
+          // 카테고리가 없는 게시판(자유게시판 등)
           <span className="text-xs text-gray-400">일반</span>
         )}
       </td>

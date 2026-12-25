@@ -2,7 +2,7 @@
 
 import type { BoardGroup } from '@/lib/types';
 
-/** 게시판 + 말머리 선택 — 에디터 폼과 사진 폼이 함께 쓴다 */
+/** 게시판 + 카테고리 선택 — 에디터 폼과 사진 폼이 함께 쓴다 */
 export function BoardSelect({
   boardGroups,
   boardSlug,
@@ -48,7 +48,7 @@ export function BoardSelect({
           onChange={(e) => onCategoryChange(e.target.value)}
           className="rounded-lg border border-gray-200 px-3 py-2.5 text-sm sm:w-40"
         >
-          <option value="">말머리 선택</option>
+          <option value="">카테고리 선택</option>
           {categories.map((item) => (
             <option key={item}>{item}</option>
           ))}

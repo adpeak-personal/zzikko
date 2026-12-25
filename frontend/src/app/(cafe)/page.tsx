@@ -302,7 +302,7 @@ export default async function HomePage() {
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gray-900 px-6 py-6 text-white sm:px-7">
         <div className="min-w-0">
           <p className="text-lg font-bold">성지 운영하세요?</p>
-          <p className="mt-1 text-sm text-gray-300">조건만 보내주시면 저희가 올려드립니다. 수수료 없습니다.</p>
+          <p className="mt-1 text-sm text-gray-300">입점비 0원, 시세표 등록도 무료입니다.</p>
         </div>
         <Link
           href="/seller"
