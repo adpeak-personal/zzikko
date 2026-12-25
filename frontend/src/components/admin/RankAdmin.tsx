@@ -13,35 +13,36 @@ type Task={id:number;completed:number;targetId:number;device:Device;state:'READY
 type Overview={targets:RankTarget[];tasks:Task[];round:number;paused:string|null};
 const labels={READY:'대기',RUNNING:'검사 중',DONE:'완료',FAILED:'실패'};
 
+// 오늘 것은 시각만, 지난 것은 날짜까지. 전체 시각은 마우스를 올리면 보인다
+function shortTime(time:string){
+  return time.startsWith(new Date().toLocaleDateString('sv-SE'))?time.slice(11,16):time.slice(5,16);
+}
+
 function TaskState({task,active}:{task?:Task;active:boolean}){
   const state=task?.state??'READY';
-  if(!active && state!=='RUNNING') return <div className="mb-2 text-xs text-gray-500">일시중지</div>;
-  const color={DONE:'bg-emerald-50 text-emerald-800',RUNNING:'bg-blue-50 text-blue-800',
-    READY:'bg-gray-100 text-gray-600',FAILED:'bg-red-50 text-red-700'}[state];
-  return <div className="mb-2 text-xs">
-    <span className={`inline-block rounded-full px-2 py-1 font-semibold ${color}`}>{labels[state]}</span>
-    {state==='RUNNING'&&<div className="mt-1 break-all text-blue-800">{task?.worker}</div>}
-    {task&&<div className="mt-1 text-gray-600">누적 {task.completed}회</div>}
-    {task?.finishedAt&&<div className="mt-1 text-gray-500">{task.finishedAt}</div>}
-    {task?.error&&state!=='RUNNING'&&<div className="mt-1 break-words text-red-700">{task.error}</div>}
-  </div>;
+  if(!active && state!=='RUNNING') return <span>일시중지</span>;
+  const [dot,text]={DONE:['bg-emerald-500',''],RUNNING:['animate-pulse bg-blue-500','font-semibold text-blue-800'],
+    READY:['bg-gray-300',''],FAILED:['bg-red-500','font-semibold text-red-700']}[state];
+  return <>
+    <span className={`inline-flex items-center gap-1.5 ${text}`}>
+      <span aria-hidden className={`size-1.5 rounded-full ${dot}`}/>{labels[state]}</span>
+    {state==='RUNNING'&&<span className="break-all text-blue-800">{task?.worker}</span>}
+    {task?.finishedAt&&<time title={task.finishedAt}>{shortTime(task.finishedAt)}</time>}
+  </>;
 }
 
 const linkLabels={
   ok:'정상',deleted:'삭제',private:'비공개',login:'로그인 필요',missing:'페이지 없음',
   blocked:'접근 제한',timeout:'시간 초과',failed:'접속 실패',unknown:'확인 불가',
 };
-function LinkStatus({check,found}:{check?:RankLinkCheck;found:boolean}) {
+// 정상이면 조용히, 문제가 있을 때만 색으로 드러낸다
+function LinkStatus({check}:{check?:RankLinkCheck}) {
   const status=check?.status;
-  const label=!found?'검색 결과에 없음':status?linkLabels[status]:'미검사';
-  const color=!found||!status?'bg-gray-100 text-gray-600':
-    status==='ok'?'bg-emerald-50 text-emerald-800':
-    ['deleted','missing','failed'].includes(status)?'bg-red-50 text-red-700':'bg-amber-50 text-amber-900';
-  return <div className="mt-1.5">
-    <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${color}`}>
-      {found && '링크 · '}{label}{found && check?.httpStatus && check.httpStatus>=400 ? ` (${check.httpStatus})` : ''}
-    </span>
-  </div>;
+  if(!status||status==='ok') return <span>링크 {status?linkLabels[status]:'미검사'}</span>;
+  const color=['deleted','missing','failed'].includes(status)?'bg-red-50 text-red-700':'bg-amber-50 text-amber-900';
+  return <span className={`rounded px-1.5 py-0.5 font-semibold ${color}`}>
+    링크 {linkLabels[status]}{check.httpStatus && check.httpStatus>=400 ? ` (${check.httpStatus})` : ''}
+  </span>;
 }
 
 function formatPosition(rank:RankPosition) {
@@ -199,39 +200,55 @@ export default function RankAdmin(){
       {downloadError&&!removing&&<p role="alert" className="mt-2 text-red-700">{downloadError}</p>}
       {targets.length===0&&loaded&&<p className="mt-3 text-gray-500">등록된 추적 대상이 없습니다.</p>}
       {targets.length>0&&<div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[670px] table-fixed border-collapse text-center">
-          <thead className="bg-gray-50"><tr>
-            <th scope="col" className="w-[38%] border border-gray-200 p-3">키워드 / URL</th>
-            <th scope="col" className="w-[14%] border border-gray-200 p-3">조회수</th>
-            <th scope="col" className="border border-gray-200 p-3">PC 순위</th>
-            <th scope="col" className="border border-gray-200 p-3">모바일 순위</th>
+        <table className="w-full min-w-[720px] table-fixed text-left">
+          <thead className="border-b border-gray-200 text-xs text-gray-600"><tr>
+            <th scope="col" className="w-[36%] px-3 py-2 font-medium">키워드 / URL</th>
+            <th scope="col" className="px-3 py-2 font-medium">PC 순위</th>
+            <th scope="col" className="px-3 py-2 font-medium">모바일 순위</th>
+            <th scope="col" className="w-[10%] px-3 py-2 text-right font-medium">조회수</th>
           </tr></thead>
-          <tbody>{targets.map(t=><tr key={t.id}>
-            <th scope="row" className="border border-gray-200 p-3">
-              <div>{t.keyword}</div><div className="break-all text-xs font-normal text-gray-600">{t.url}</div>
-              <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-normal text-gray-600">
-                <span>{t.status==='running'?'기존 작업 처리 중':t.active?'추적 중':'일시중지'}</span>
-                <button type="button" disabled={busy} className="text-zz-700" onClick={()=>setActive(t)}>{t.active?'일시중지':'추적 재개'}</button>
-                <button type="button" disabled={busy||downloading} className="font-medium text-emerald-800"
+          <tbody className="divide-y divide-gray-200">{targets.map(t=><tr key={t.id} className={`align-top ${t.active?'':'bg-gray-50'}`}>
+            <th scope="row" className="px-3 py-4 font-normal">
+              <div className="text-base font-bold">{t.keyword}</div>
+              <div className="mt-0.5 truncate text-xs text-gray-600" title={t.url}>{t.url}</div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
+                <span className={t.active?'':'rounded bg-gray-200 px-1.5 py-0.5 font-semibold text-gray-700'}>
+                  {t.status==='running'?'기존 작업 처리 중':t.active?'추적 중':'일시중지'}</span>
+                <button type="button" disabled={busy} className="underline decoration-gray-300 underline-offset-2 hover:decoration-current" onClick={()=>setActive(t)}>{t.active?'일시중지':'추적 재개'}</button>
+                <button type="button" disabled={busy||downloading} className="underline decoration-gray-300 underline-offset-2 hover:decoration-current"
                   onClick={()=>download(t)}>엑셀 다운로드</button>
-                <button type="button" disabled={busy||downloading} className="text-red-700"
+                <button type="button" disabled={busy||downloading} className="underline decoration-gray-300 underline-offset-2 hover:text-red-700 hover:decoration-current"
                   onClick={()=>{setRemoving(t);setDownloadError('');setRemoveError('');removeDialog.current?.showModal();}}>삭제</button>
               </div>
             </th>
-            <td className="border border-gray-200 p-3 tabular-nums">{t.checkCount.toLocaleString('ko-KR')}</td>
             {columns.map(device=>{
+              const task=byDevice.get(`${t.id}:${device}`);
               const row=t.report?.rows.find(r=>r.device===device && 'page' in r);
               const change=t.report?.changes?.find(c=>c.device===device);
               const hasRank=row && 'page' in row && !t.report?.error && !row.error;
-              const label=hasRank?formatPosition(row):t.report?.error||(row && 'page' in row && row.error)||'—';
+              const found=hasRank&&row.position!==null;
+              const problem=t.report?.error||(row && 'page' in row && row.error)||'';
               const mark=hasRank?(change?rankDirection(change.before,change.after):'-'):null;
-              return <td key={device} className="border border-gray-200 p-3">
-                <TaskState task={byDevice.get(`${t.id}:${device}`)} active={!!t.active}/>
-                <div className="font-medium">{label}{mark&&<span className="ml-1" aria-label={mark==='▲'?'상승':mark==='▼'?'하락':'변동 없음'}>({mark})</span>}</div>
-                {hasRank && <LinkStatus check={row.linkCheck} found={row.position!==null}/>}
-                <button type="button" className="mt-2 text-xs text-zz-700 underline" onClick={()=>openHistory(t,device)}>그래프 · 기록 보기</button>
+              return <td key={device} className="px-3 py-4 tabular-nums">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className={found?`text-lg font-bold ${t.active?'':'text-gray-600'}`:problem?'break-words text-red-700':'text-gray-600'}>
+                    {found?`${row.page}페이지 ${row.position}번째`:hasRank?'검색 결과에 없음':problem||'—'}</span>
+                  {mark&&<span className={`text-xs ${mark==='▲'?'text-emerald-700':mark==='▼'?'text-red-700':'text-gray-400'}`}
+                    role="img" aria-label={mark==='▲'?'상승':mark==='▼'?'하락':'변동 없음'}
+                    title={change?`${formatPosition(change.before)} → ${formatPosition(change.after)}`:'변동 없음'}>{mark}</span>}
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-600">
+                  <TaskState task={task} active={!!t.active}/>
+                  {found && <LinkStatus check={row.linkCheck}/>}
+                </div>
+                {task?.error&&task.state!=='RUNNING'&&t.active&&<div className="mt-1 break-words text-xs text-red-700">{task.error}</div>}
+                <div className="mt-1.5 flex flex-wrap gap-x-2.5 text-xs text-gray-600">
+                  <button type="button" className="text-zz-700 underline underline-offset-2" onClick={()=>openHistory(t,device)}>그래프 · 기록 보기</button>
+                  {task&&(t.active||task.state==='RUNNING')&&<span>누적 {task.completed}회</span>}
+                </div>
               </td>;
             })}
+            <td className="px-3 py-4 text-right tabular-nums">{t.checkCount.toLocaleString('ko-KR')}</td>
           </tr>)}</tbody>
         </table>
       </div>}
