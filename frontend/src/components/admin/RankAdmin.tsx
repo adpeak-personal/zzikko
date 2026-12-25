@@ -33,13 +33,13 @@ const linkLabels={
 };
 function LinkStatus({check,found}:{check?:RankLinkCheck;found:boolean}) {
   const status=check?.status;
-  const label=!found?'대상 미발견':status?linkLabels[status]:'미검사';
+  const label=!found?'검색 결과에 없음':status?linkLabels[status]:'미검사';
   const color=!found||!status?'bg-gray-100 text-gray-600':
     status==='ok'?'bg-emerald-50 text-emerald-800':
     ['deleted','missing','failed'].includes(status)?'bg-red-50 text-red-700':'bg-amber-50 text-amber-900';
   return <div className="mt-1.5">
     <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${color}`}>
-      링크 · {label}{found && check?.httpStatus && check.httpStatus>=400 ? ` (${check.httpStatus})` : ''}
+      {found && '링크 · '}{label}{found && check?.httpStatus && check.httpStatus>=400 ? ` (${check.httpStatus})` : ''}
     </span>
   </div>;
 }
