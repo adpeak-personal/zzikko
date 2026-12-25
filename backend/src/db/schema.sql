@@ -29,6 +29,7 @@ DROP TABLE IF EXISTS
   news_feed,
   sise_reports,
   sise_sheets, seller_applications;
+DROP TABLE IF EXISTS indexnow_pages;
 DROP TABLE IF EXISTS visit_events;
 DROP TABLE IF EXISTS visit_pages;
 DROP TABLE IF EXISTS visits;
@@ -459,6 +460,14 @@ CREATE TABLE visit_events (
   KEY idx_visit_events_visit (visit_id, type),
   KEY idx_visit_events_created (created_at, type),
   CONSTRAINT fk_visit_events_visit FOREIGN KEY (visit_id) REFERENCES visits (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 네이버에 알린 주소 (IndexNow) — 지난번과 견줘 바뀐 것만 다시 알린다
+CREATE TABLE indexnow_pages (
+  path        VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  stamp       VARCHAR(30)  NOT NULL DEFAULT '' COMMENT '알릴 때의 수정 시각. 모르면 빈 값',
+  notified_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (path)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ─────────────────────────────────────────────────────────────

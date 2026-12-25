@@ -16,8 +16,8 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: SITE.name,
     locale: 'ko_KR',
-    title: SITE_TITLE,
-    description: SITE.description,
+    // ⚠️ title·description 을 적지 말 것. 적으면 openGraph 를 따로 안 만든 페이지(목록들)가 전부
+    //    사이트 이름으로 공유된다. 비워 두면 Next 가 그 페이지의 제목·설명으로 채운다.
     images: [DEFAULT_OG_IMAGE],
   },
   /**
@@ -59,7 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
          *    사라진다(openGraph 와 같은 규칙). 실제로 홈에서 그렇게 빠졌다.
          *    모든 쪽에 있어야 하는 링크라 head 에 직접 둔다.
          */}
-        <link rel="alternate" type="application/rss+xml" title={`${SITE.name} — IT 소식`} href="/rss.xml" />
+        <link rel="alternate" type="application/rss+xml" title={SITE.name} href="/rss.xml" />
         {/* 외부 폰트를 못 불러오면 시스템 한글 글꼴로 표시된다 */}
         <link
           rel="stylesheet"

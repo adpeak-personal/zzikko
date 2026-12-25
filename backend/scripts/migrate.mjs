@@ -800,6 +800,18 @@ const steps = [
          ADD COLUMN deleted_by INT UNSIGNED NULL COMMENT '지운 사람. 글쓴이와 다르면 운영진이 지운 것' AFTER deleted_at`,
     ],
   },
+  {
+    name: 'indexnow_pages — 네이버에 알린 주소',
+    check: (c) => hasTable(c, 'indexnow_pages'),
+    sql: [
+      `CREATE TABLE indexnow_pages (
+         path        VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+         stamp       VARCHAR(30)  NOT NULL DEFAULT '' COMMENT '알릴 때의 수정 시각. 모르면 빈 값',
+         notified_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         PRIMARY KEY (path)
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

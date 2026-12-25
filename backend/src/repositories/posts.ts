@@ -235,6 +235,37 @@ export async function listForSitemap(): Promise<{ id: number; boardSlug: string;
   return rows.map((row) => ({ id: row.id, boardSlug: row.slug, updatedAt: row.updated_at }));
 }
 
+/** RSS 용 — 최근 글의 본문. 공지도 담는다 */
+export async function listForFeed(limit: number) {
+  const rows = await query<
+    RowDataPacket & {
+      id: number;
+      slug: string;
+      board_name: string;
+      title: string;
+      content_text: string;
+      thumb_url: string | null;
+      created_at: string;
+    }
+  >(
+    `SELECT p.id, b.slug, b.name AS board_name, p.title, p.content_text, p.thumb_url, p.created_at
+       FROM posts p JOIN boards b ON b.id = p.board_id
+      WHERE p.deleted_at IS NULL
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT ?`,
+    [limit],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    boardSlug: row.slug,
+    boardName: row.board_name,
+    title: row.title,
+    content: row.content_text,
+    thumbUrl: row.thumb_url ? publicUrl(row.thumb_url) : null,
+    createdAt: row.created_at,
+  }));
+}
+
 export async function getPost(id: number): Promise<Post | null> {
   const row = await queryOne<PostRow>(`${SELECT_POST} WHERE p.id = ? AND p.deleted_at IS NULL`, [id]);
   return row ? toPost(row) : null;

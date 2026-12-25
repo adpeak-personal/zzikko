@@ -164,6 +164,18 @@ export interface NewsArticle {
   sourceUrl?: string | null;
 }
 
+/** RSS 한 줄. 본문은 문단 단위 평문이다 — 태그는 피드를 만드는 쪽에서 붙인다 */
+export interface FeedItem {
+  /** `/sise/seoul` 처럼 도메인 없는 주소 */
+  path: string;
+  title: string;
+  category: string;
+  /** 기사는 날짜만(`2026-12-23`), 나머지는 시각까지 */
+  publishedAt: string;
+  body: string[];
+  images: string[];
+}
+
 export interface Chipset {
   id: number;
   name: string;
