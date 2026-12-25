@@ -4,6 +4,7 @@ import { HttpError, badRequest, notFound, parse } from '../lib/http.js';
 import { requireAdmin } from '../lib/auth.js';
 import * as boards from '../repositories/boards.js';
 import * as shops from '../repositories/shops.js';
+import * as modelPrices from '../repositories/modelPrices.js';
 import * as sise from '../repositories/sise.js';
 import * as content from '../repositories/content.js';
 import { buildPairs, pairSlug } from '../lib/specs/pairs.js';
@@ -17,6 +18,7 @@ import nworkRoutes from './nwork.js';
 import rankRoutes from './rank.js';
 import blogRoutes from './blog.js';
 import sellerRoutes from './seller.js';
+import modelPriceRoutes from './modelPrices.js';
 import siseRoutes from './sise.js';
 import planRoutes from './plans.js';
 
@@ -39,13 +41,14 @@ export default async function routes(app: FastifyInstance) {
    * 목록 API(/posts)는 쪽으로 나뉘고 지운 글을 거르느라 전부 훑기엔 맞지 않아 따로 둔다.
    */
   app.get('/sitemap', async () => {
-    const [postRows, siseRows, boardGroups, specs, newsRows, specRows] = await Promise.all([
+    const [postRows, siseRows, boardGroups, specs, newsRows, specRows, priceRows] = await Promise.all([
       posts.listForSitemap(),
       sise.listPublishedSlugs(),
       boards.listBoardGroups(),
       content.listSpecs(),
       content.listNewsForSitemap(),
       content.listSpecsForSitemap(),
+      modelPrices.listPublishedSlugs(),
     ]);
 
     /*
@@ -61,6 +64,7 @@ export default async function routes(app: FastifyInstance) {
     return {
       posts: postRows,
       sise: siseRows,
+      price: priceRows,
       boards: allBoards.map((board) => board.slug),
       // 비교 페이지는 사이트 안에 링크가 적어 사이트맵 비중이 크다
       compare: buildPairs(specs).map((pair) => pairSlug(pair.a, pair.b)),
@@ -75,6 +79,7 @@ export default async function routes(app: FastifyInstance) {
   await app.register(uploadRoutes);
   await app.register(sellerRoutes);
   await app.register(siseRoutes);
+  await app.register(modelPriceRoutes);
   await app.register(planRoutes);
   // 운영진 전용 훅을 플러그인 안에 거므로 다른 라우트에는 번지지 않는다
   await app.register(nworkRoutes);

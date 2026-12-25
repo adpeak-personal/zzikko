@@ -40,6 +40,9 @@ export default async function SiseListPage() {
           지역마다 올라온 시세표를 정리하고, 지난 기록과 견줘 무엇이 싸졌는지 적어 둡니다.
           <br className="hidden sm:block" /> 숫자는 올라온 시세표를 그대로 옮긴 것이며, 조건은 매장마다 다를 수 있습니다.
         </p>
+        <Link href="/price" className="mt-3 inline-block text-sm font-semibold text-zz-600 hover:underline">
+          기종별 스펙과 성지 가격 보기 →
+        </Link>
       </header>
 
       {items.length === 0 ? (

@@ -363,6 +363,57 @@ export interface SiseReport {
   comparedTo: string | null;
 }
 
+/* ── 기종 가격 리포트 ─────────────────────────────────────────────── */
+
+/** 한 가입유형의 가장 싼 값. 값이 같은 통신사는 모두 담는다 */
+export interface ModelPriceCell {
+  /** 만원. 음수는 페이백 */
+  price: number;
+  carriers: Carrier[];
+  /** 그 값에 붙는 요금제 */
+  plans: string[];
+}
+
+/** 지역 한 곳의 이 기종 값 — 글을 쓴 시점에 저장해 둔 것이라 본문 숫자와 늘 같다 */
+export interface ModelPriceRow {
+  region: string;
+  datedOn: string;
+  /** 시세표에 용량이 없으면 빈 값 */
+  storage: string;
+  move: ModelPriceCell | null;
+  change: ModelPriceCell | null;
+  /** 그 지역 시세 글 주소 조각. 발행된 글이 없으면 null */
+  siseSlug: string | null;
+}
+
+export interface ModelPriceReport {
+  id: number;
+  slug: string;
+  title: string;
+  summary: string;
+  sections: SiseSections;
+  prices: ModelPriceRow[];
+  published: boolean;
+  publishedAt: string | null;
+  views: number;
+  createdAt: string;
+  updatedAt: string;
+  /** 본문을 마지막으로 쓴 시각 */
+  writtenAt: string;
+  spec: PhoneSpec;
+}
+
+/** 어드민에서 다음에 쓸 기종을 고르는 목록 */
+export interface ModelPriceCandidate {
+  specId: number;
+  name: string;
+  /** 최근 시세표에 이 기종이 나온 지역 수 */
+  regions: number;
+  /** 쓸 수 있는지. new 첫 글 · update 값이 바뀜 · same 달라진 값 없음 · few 자료 부족 */
+  state: 'new' | 'update' | 'same' | 'few';
+  writtenAt: string | null;
+}
+
 /* ── 뉴스 수집함 ─────────────────────────────────────────────────── */
 
 /** '삭제'는 행을 지우는 게 아니라 목록에서 빼는 상태다 — guid 가 남아야 다시 안 받는다 */

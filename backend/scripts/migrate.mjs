@@ -694,6 +694,31 @@ const steps = [
          ADD COLUMN ref_region VARCHAR(20) NULL COMMENT '빌려 온 지역. NULL 이면 그 지역의 시세표' AFTER note`,
     ],
   },
+  {
+    name: 'model_price_reports — 기종 가격 리포트',
+    check: (c) => hasTable(c, 'model_price_reports'),
+    sql: [
+      `CREATE TABLE model_price_reports (
+         id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+         spec_id      INT UNSIGNED NOT NULL,
+         slug         VARCHAR(120) NOT NULL,
+         title        VARCHAR(200) NOT NULL,
+         summary      VARCHAR(300) NOT NULL DEFAULT '',
+         sections     JSON         NOT NULL COMMENT '{lead, blocks[], closing}',
+         prices       JSON         NOT NULL COMMENT '글을 쓴 시점의 지역별 값. 본문 숫자와 어긋나지 않게 굳혀 둔다',
+         published    TINYINT(1)   NOT NULL DEFAULT 0,
+         published_at DATETIME     NULL,
+         views        INT UNSIGNED NOT NULL DEFAULT 0,
+         written_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '본문을 마지막으로 쓴 시각',
+         created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+         PRIMARY KEY (id),
+         UNIQUE KEY uq_model_price_spec (spec_id),
+         UNIQUE KEY uq_model_price_slug (slug),
+         CONSTRAINT fk_model_price_spec FOREIGN KEY (spec_id) REFERENCES phone_specs (id) ON DELETE CASCADE
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

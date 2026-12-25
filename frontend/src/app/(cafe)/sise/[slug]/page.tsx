@@ -211,6 +211,9 @@ export default async function SiseReportPage({ params }: { params: Promise<{ slu
         <Link href="/sise" className="mt-3 inline-block font-semibold text-zz-600 hover:underline">
           다른 지역 시세 보기 →
         </Link>
+        <Link href="/price" className="ml-4 mt-3 inline-block font-semibold text-zz-600 hover:underline">
+          기종별 스펙과 가격 보기 →
+        </Link>
       </footer>
     </article>
   );

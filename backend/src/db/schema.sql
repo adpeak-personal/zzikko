@@ -35,6 +35,7 @@ DROP TABLE IF EXISTS blog_profiles;
 DROP TABLE IF EXISTS uploads;
 DROP TABLE IF EXISTS post_scraps;
 DROP TABLE IF EXISTS comment_likes;
+DROP TABLE IF EXISTS model_price_reports;
 DROP TABLE IF EXISTS phone_specs;
 DROP TABLE IF EXISTS chipsets;
 DROP TABLE IF EXISTS news_articles;
@@ -455,6 +456,27 @@ CREATE TABLE sise_reports (
   KEY idx_sise_reports_live (published, published_at DESC),
   CONSTRAINT fk_sise_reports_sheet FOREIGN KEY (sheet_id) REFERENCES sise_sheets (id) ON DELETE CASCADE,
   CONSTRAINT fk_sise_reports_prev FOREIGN KEY (compared_to) REFERENCES sise_sheets (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 기종 가격 리포트 — 기종마다 글 하나. 사양과 지역별 최근 시세를 묶는다. 노출은 /price 뿐이다.
+CREATE TABLE model_price_reports (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  spec_id      INT UNSIGNED NOT NULL,
+  slug         VARCHAR(120) NOT NULL,
+  title        VARCHAR(200) NOT NULL,
+  summary      VARCHAR(300) NOT NULL DEFAULT '',
+  sections     JSON         NOT NULL COMMENT '{lead, blocks[], closing}',
+  prices       JSON         NOT NULL COMMENT '글을 쓴 시점의 지역별 값. 본문 숫자와 어긋나지 않게 굳혀 둔다',
+  published    TINYINT(1)   NOT NULL DEFAULT 0,
+  published_at DATETIME     NULL,
+  views        INT UNSIGNED NOT NULL DEFAULT 0,
+  written_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '본문을 마지막으로 쓴 시각',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_model_price_spec (spec_id),
+  UNIQUE KEY uq_model_price_slug (slug),
+  CONSTRAINT fk_model_price_spec FOREIGN KEY (spec_id) REFERENCES phone_specs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- 어느 지역 시세 글을 쓸지 고르는 목록. 네이버 검색광고 API 에서 받아 쌓는다.

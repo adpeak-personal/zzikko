@@ -68,7 +68,7 @@ const ReportSchema = z.object({
 });
 
 /** 가격을 사람이 읽는 말로. 음수는 페이백이다. */
-const money = (price: number) =>
+export const money = (price: number) =>
   price < 0 ? `${Math.abs(price)}만원 페이백` : price === 0 ? '할부원금 0원' : `할부원금 ${price}만원`;
 
 /** 기종 이름에 용량까지. 용량을 빼고 넘기면 글에서 256 과 512 값이 섞인다. */

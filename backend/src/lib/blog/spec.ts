@@ -88,7 +88,7 @@ function pickRivals(spec: PhoneSpec, specs: PhoneSpec[]): PhoneSpec[] {
 }
 
 /** 사양표에 올릴 줄 — **값이 든 것만.** 비어 있으면 그 줄을 아예 뺀다 */
-function specRows(spec: PhoneSpec): [string, string][] {
+export function specRows(spec: PhoneSpec): [string, string][] {
   return (
     [
       ['화면', spec.display],

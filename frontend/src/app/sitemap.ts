@@ -52,6 +52,7 @@ interface ContentEntry {
 interface SitemapData {
   posts: ContentEntry[];
   sise: { slug: string; updatedAt: string }[];
+  price?: { slug: string; updatedAt: string }[];
   boards: string[];
   compare: string[];
   news: ContentEntry[];
@@ -66,6 +67,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const fixed: MetadataRoute.Sitemap = [
     { url: SITE_URL, changeFrequency: 'daily', priority: 1 },
     { url: `${SITE_URL}/sise`, changeFrequency: 'daily', priority: 0.9 },
+    { url: `${SITE_URL}/price`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${SITE_URL}/compare`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${SITE_URL}/seller`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${SITE_URL}/guide`, changeFrequency: 'monthly', priority: 0.4 },
@@ -96,6 +98,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // 시세 리포트 — 사이트 안에 링크가 적어서 사이트맵 비중이 크다
     ...data.sise.map((item) => ({
       url: `${SITE_URL}/sise/${item.slug}`,
+      lastModified: new Date(item.updatedAt),
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    // 기종 가격 리포트 — 시세 리포트처럼 메뉴에 걸지 않는다
+    ...(data.price ?? []).map((item) => ({
+      url: `${SITE_URL}/price/${item.slug}`,
       lastModified: new Date(item.updatedAt),
       changeFrequency: 'weekly' as const,
       priority: 0.8,

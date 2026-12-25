@@ -48,18 +48,23 @@ const priceLabel = (price: number, skin?: BlogSkin) => {
  *    맞추는 일은 여기서만 한다. **기종 원고(`spec.ts`)도 같은 함수를 쓴다.**
  */
 const MODEL_WORDS: [RegExp, string][] = [
+  [/아이폰(\d+)pm$/g, '아이폰$1promax'],
   // 맥스를 먼저 바꾼다. `프로` 를 먼저 바꾸면 `프맥` 이 `pro맥` 으로 남는다
   [/프로맥스|프로맥|프맥/g, 'promax'],
   [/프로/g, 'pro'],
   [/듀오/g, 'duo'],
   [/에어/g, 'air'],
+  [/ultra/g, '울트라'],
+  [/^(s\d+)u$/, '$1울트라'],
 ];
 
 export const normalizedModel = (value: string) => {
-  let text = value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  for (const [pattern, word] of MODEL_WORDS) text = text.replace(pattern, word);
+  // ⚠️ `+` 를 먼저 말로 바꾼다. 기호로 털어 내면 `S26+` 가 `S26` 이 돼서 플러스 값이 기본형 값으로 섞인다
+  let text = value.toLowerCase().replace(/\+/g, '플러스').replace(/[^\p{L}\p{N}]/gu, '');
   // 브랜드 이름은 시세표엔 안 적고 사양 이름에만 붙는다 (`갤럭시 Z 폴드8` → `폴드8`)
-  return text.replace(/^(갤럭시z|갤럭시|삼성|samsung|galaxy)/, '');
+  text = text.replace(/^(갤럭시z|갤럭시|삼성|samsung|galaxy)/, '').replace(/^z(?=폴드|플립)/, '');
+  for (const [pattern, word] of MODEL_WORDS) text = text.replace(pattern, word);
+  return text;
 };
 
 /**
