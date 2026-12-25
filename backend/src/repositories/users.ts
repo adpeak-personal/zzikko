@@ -16,7 +16,14 @@ export interface UserRow extends RowDataPacket {
   shop_id: number | null;
   bio: string | null;
   joined_at: string;
+  suspended_until: string | null;
+  suspend_reason: string | null;
+  withdrawn_at: string | null;
+  /** 지금 글쓰기가 막혀 있는지 — DB 시계로 잰다 (서버 시간대에 흔들리지 않게) */
+  suspended: number;
 }
+
+const SELECT = 'SELECT *, COALESCE(suspended_until > NOW(), 0) AS suspended FROM users';
 
 export const toPublic = (row: UserRow): PublicUser => ({
   id: row.id,
@@ -31,14 +38,19 @@ export const toPublic = (row: UserRow): PublicUser => ({
 });
 
 /** 본인에게만 내려주는 형태 — 이메일 포함 */
-export const toMe = (row: UserRow): Me => ({ ...toPublic(row), email: row.email });
+export const toMe = (row: UserRow): Me => ({
+  ...toPublic(row),
+  email: row.email,
+  suspendedUntil: row.suspended ? row.suspended_until : null,
+  suspendReason: row.suspended ? row.suspend_reason : null,
+});
 
 export async function findByEmail(email: string) {
-  return queryOne<UserRow>('SELECT * FROM users WHERE email = ?', [email]);
+  return queryOne<UserRow>(`${SELECT} WHERE email = ?`, [email]);
 }
 
 export async function findById(id: number) {
-  return queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [id]);
+  return queryOne<UserRow>(`${SELECT} WHERE id = ?`, [id]);
 }
 
 export async function emailTaken(email: string) {
@@ -46,7 +58,7 @@ export async function emailTaken(email: string) {
 }
 
 export async function findByKakaoId(kakaoId: string) {
-  return queryOne<UserRow>('SELECT * FROM users WHERE kakao_id = ?', [kakaoId]);
+  return queryOne<UserRow>(`${SELECT} WHERE kakao_id = ?`, [kakaoId]);
 }
 
 export async function phoneTaken(phoneHash: string) {
@@ -86,19 +98,19 @@ export async function createUser(input: NewUser): Promise<number> {
 }
 
 export async function listRecentUsers(limit = 6): Promise<PublicUser[]> {
-  const rows = await query<UserRow>('SELECT * FROM users ORDER BY joined_at DESC, id DESC LIMIT ?', [limit]);
+  const rows = await query<UserRow>(`${SELECT} WHERE withdrawn_at IS NULL ORDER BY joined_at DESC, id DESC LIMIT ?`, [limit]);
   return rows.map(toPublic);
 }
 
 export async function countUsers(): Promise<number> {
-  const row = await queryOne<RowDataPacket & { total: number }>('SELECT COUNT(*) AS total FROM users');
+  const row = await queryOne<RowDataPacket & { total: number }>('SELECT COUNT(*) AS total FROM users WHERE withdrawn_at IS NULL');
   return row?.total ?? 0;
 }
 
 /** 최근 N일 안에 가입한 회원 수 */
 export async function countRecentUsers(days = 7): Promise<number> {
   const row = await queryOne<RowDataPacket & { total: number }>(
-    'SELECT COUNT(*) AS total FROM users WHERE joined_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)',
+    'SELECT COUNT(*) AS total FROM users WHERE withdrawn_at IS NULL AND joined_at >= DATE_SUB(CURDATE(), INTERVAL ? DAY)',
     [days],
   );
   return row?.total ?? 0;
@@ -111,7 +123,7 @@ export async function countRecentUsers(days = 7): Promise<number> {
  *    회원만 신청을 받아 계정을 바로 적어 둔다. 이 함수는 가입 없이 받던 때의 신청에만 쓴다.
  */
 export async function findByPhoneHash(phoneHash: string) {
-  return queryOne<UserRow>('SELECT * FROM users WHERE phone_hash = ?', [phoneHash]);
+  return queryOne<UserRow>(`${SELECT} WHERE phone_hash = ?`, [phoneHash]);
 }
 
 /**

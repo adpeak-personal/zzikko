@@ -22,6 +22,7 @@ import modelPriceRoutes from './modelPrices.js';
 import siseRoutes from './sise.js';
 import planRoutes from './plans.js';
 import visitRoutes from './visits.js';
+import manageRoutes from './manage.js';
 
 const boardPatchSchema = z.object({
   name: z.string().trim().min(1).max(40).optional(),
@@ -87,6 +88,7 @@ export default async function routes(app: FastifyInstance) {
   await app.register(nworkRoutes);
   await app.register(blogRoutes);
   await app.register(rankRoutes);
+  await app.register(manageRoutes);
 
   /* ── 게시판 ── */
 

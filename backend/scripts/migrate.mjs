@@ -781,6 +781,25 @@ const steps = [
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
     ],
   },
+  {
+    name: 'users.suspended_until 등 — 회원 관리 (글쓰기 제한 · 메모 · 탈퇴)',
+    check: (c) => hasColumn(c, 'users', 'withdrawn_at'),
+    sql: [
+      `ALTER TABLE users
+         ADD COLUMN suspended_until DATETIME NULL AFTER shop_id,
+         ADD COLUMN suspend_reason VARCHAR(200) NULL COMMENT '막힌 회원에게 보여준다' AFTER suspended_until,
+         ADD COLUMN admin_memo VARCHAR(1000) NULL COMMENT '운영진만 본다' AFTER suspend_reason,
+         ADD COLUMN withdrawn_at DATETIME NULL AFTER admin_memo`,
+    ],
+  },
+  {
+    name: 'posts.deleted_by — 누가 지웠는지',
+    check: (c) => hasColumn(c, 'posts', 'deleted_by'),
+    sql: [
+      `ALTER TABLE posts
+         ADD COLUMN deleted_by INT UNSIGNED NULL COMMENT '지운 사람. 글쓴이와 다르면 운영진이 지운 것' AFTER deleted_at`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

@@ -9,7 +9,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { deleteByUrls } from './storage.js';
-import { deleteUploadRecords, findOrphans } from '../repositories/uploads.js';
+import { deleteUploadRecords, findOrphans, releaseDeletedPosts } from '../repositories/uploads.js';
 import { pruneVerifications } from '../repositories/phone.js';
 import { pruneVisits } from '../repositories/visits.js';
 
@@ -44,6 +44,7 @@ export function startMaintenance(app: FastifyInstance) {
 
   const run = async () => {
     try {
+      await releaseDeletedPosts();
       const r = await sweep();
       // 한 달 지난 휴대폰 인증 기록 — 번호는 해시라도 오래 들고 있을 이유가 없다
       await pruneVerifications();

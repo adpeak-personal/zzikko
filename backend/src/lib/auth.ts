@@ -60,9 +60,31 @@ export async function loadUser(request: FastifyRequest) {
   }
 }
 
-/** 로그인 필수 라우트에 preHandler 로 건다 */
+/**
+ * 로그인 필수 라우트에 preHandler 로 건다.
+ *
+ * 역할을 DB 값으로 바꿔 놓는다 — 토큰 속 값은 2주까지 묵어서, 운영진에서 내려온 사람이 그동안
+ * 남의 글을 고치고 지울 수 있다. 탈퇴 처리된 계정도 여기서 끊긴다.
+ */
 export async function requireAuth(request: FastifyRequest) {
+  await currentUser(request);
+}
+
+/** 글·댓글·사진처럼 남기는 일에 건다 — 운영진이 글쓰기를 막은 회원을 거른다 */
+export async function requireWriter(request: FastifyRequest) {
+  const row = await currentUser(request);
+  if (!row.suspended) return;
+  const until = row.suspended_until!.startsWith('9999') ? '' : ` ${row.suspended_until!.slice(0, 16)} 까지`;
+  const reason = row.suspend_reason ? ` (사유: ${row.suspend_reason})` : '';
+  throw forbidden(`운영진이 글쓰기를 제한한 계정입니다.${until}${reason}`);
+}
+
+async function currentUser(request: FastifyRequest) {
   if (!request.user) throw unauthorized();
+  const row = await findById(request.user.id);
+  if (!row || row.withdrawn_at) throw unauthorized();
+  request.user.role = row.role;
+  return row;
 }
 
 /**
@@ -84,11 +106,8 @@ export async function isAdmin(request: FastifyRequest): Promise<boolean> {
  * 그래서 운영진 확인만은 매번 DB 를 본다 (화면 쪽 /auth/me 도 DB 기준이라 둘이 어긋나지 않는다).
  */
 export async function requireAdmin(request: FastifyRequest) {
-  if (!request.user) throw unauthorized();
-  const row = await findById(request.user.id);
-  if (!row) throw unauthorized();
+  const row = await currentUser(request);
   if (row.role !== '운영진') throw forbidden('운영진만 사용할 수 있습니다.');
-  request.user.role = row.role;
 }
 
 export function setSessionCookie(reply: FastifyReply, token: string) {

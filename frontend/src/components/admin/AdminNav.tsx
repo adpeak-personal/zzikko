@@ -41,14 +41,14 @@ const SECTIONS = [
       { href: '/admin/plans', label: '유심 요금제', icon: CardSim },
       { href: '/admin/sise', label: '시세 리포트', icon: TrendingDown },
       { href: '/admin/price', label: '기종 가격 리포트', icon: Smartphone },
-      { href: '/admin/posts', label: '게시글 관리', icon: MessageSquare, soon: true },
+      { href: '/admin/posts', label: '게시글 관리', icon: MessageSquare },
       { href: '/admin/reports', label: '신고 처리', icon: Flag, soon: true },
     ],
   },
   {
     title: '회원 · 판매자',
     items: [
-      { href: '/admin/users', label: '회원 관리', icon: Users, soon: true },
+      { href: '/admin/users', label: '회원 관리', icon: Users },
       { href: '/admin/sellers', label: '판매자 신청', icon: Store },
       { href: '/admin/shops', label: '판매자 인증', icon: BadgeCheck, soon: true },
     ],

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, forbidden, notFound, parse, tooManyRequests } from '../lib/http.js';
-import { requireAdmin, requireAuth } from '../lib/auth.js';
+import { requireAdmin, requireAuth, requireWriter } from '../lib/auth.js';
 import * as seller from '../lib/seller.js';
 import { recordEvent } from '../lib/visits.js';
 import { checkKakaoUrl, checkPreconUrl } from '../lib/shopLinks.js';
@@ -84,7 +84,7 @@ export default async function sellerRoutes(app: FastifyInstance) {
     return { application: { shopName, status, createdAt } };
   });
 
-  app.post('/seller-applications', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/seller-applications', { preHandler: requireWriter }, async (request, reply) => {
     if (overLimit(request.ip)) throw tooManyRequests('잠시 후 다시 시도해주세요.');
 
     const input = parse(applySchema, request.body);
@@ -162,7 +162,7 @@ export default async function sellerRoutes(app: FastifyInstance) {
    * ⚠️ **주소는 호스트가 묶여 있다**(`lib/shopLinks.ts`). 시세 글 에디터에서 링크 버튼을 뺀
    *    이유가 매장이 아무 데나 보내지 못하게 하려는 것인데, 이 칸이 열려 있으면 같은 통로가 된다.
    */
-  app.patch('/my-shop', { preHandler: requireAuth }, async (request) => {
+  app.patch('/my-shop', { preHandler: requireWriter }, async (request) => {
     const shop = await shops.getShopByOwner(request.user!.id);
     if (!shop) throw forbidden('매장이 등록된 판매자만 쓸 수 있습니다.');
 

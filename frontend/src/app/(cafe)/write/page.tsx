@@ -20,6 +20,20 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
   const me = await getCurrentUser();
   if (!me) redirect('/login?next=/write');
 
+  // 다 쓰고 나서 막히면 쓴 글을 잃는다 — 들어올 때 알려 준다
+  if (me.suspendedUntil) {
+    return (
+      <div>
+        <PageTitle title="글쓰기" />
+        <p className="rounded-xl bg-amber-50 px-5 py-4 text-sm leading-relaxed text-amber-900">
+          운영진이 글쓰기를 제한한 계정입니다.
+          {!me.suspendedUntil.startsWith('9999') && ` ${me.suspendedUntil.slice(0, 16)} 이후에 다시 쓸 수 있습니다.`}
+          {me.suspendReason && <span className="block">사유: {me.suspendReason}</span>}
+        </p>
+      </div>
+    );
+  }
+
   const { board: boardSlug = 'qna' } = await searchParams;
   const boardGroups = await getBoardGroups();
 

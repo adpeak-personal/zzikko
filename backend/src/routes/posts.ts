@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, forbidden, notFound, parse, unauthorized } from '../lib/http.js';
-import { requireAuth } from '../lib/auth.js';
+import { requireAuth, requireWriter } from '../lib/auth.js';
 import { collectImages, findForbiddenNode, isEmptyDoc } from '../lib/editor.js';
 import { toStored } from '../lib/storage.js';
 import { recordEvent } from '../lib/visits.js';
@@ -112,7 +112,7 @@ export default async function postRoutes(app: FastifyInstance) {
     return { ...post, views, ...(await posts.getMyReaction(id, me.id)) };
   });
 
-  app.post('/posts', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/posts', { preHandler: requireWriter }, async (request, reply) => {
     const input = parse(createSchema, request.body);
     // ⚠️ 역할은 토큰이 아니라 DB 에서 본다. 토큰 속 값은 로그인 시점 것이라, 로그인한 채로 입점이
     //    승인된 사장님이 다시 로그인하기 전까지 시세표를 못 올린다.
@@ -178,7 +178,7 @@ export default async function postRoutes(app: FastifyInstance) {
     return post;
   });
 
-  app.patch('/posts/:id', { preHandler: requireAuth }, async (request) => {
+  app.patch('/posts/:id', { preHandler: requireWriter }, async (request) => {
     const { id } = parse(idParam, request.params);
     const input = parse(updateSchema, request.body);
 
@@ -207,9 +207,10 @@ export default async function postRoutes(app: FastifyInstance) {
     if (!post) throw notFound('글');
     if (!canEdit(request.user!, post.authorId)) throw forbidden('삭제 권한이 없습니다.');
 
-    await posts.softDeletePost(id);
-    // 글이 사라졌으니 이미지도 청소 대상으로. 파일 삭제는 뒷정리 작업이 유예 후 처리한다
-    await uploads.unlinkUploadsOfPost(id);
+    await posts.softDeletePost(id, request.user!.id);
+    // 본인이 지웠으면 사진도 청소 대상으로. 운영진이 지운 글은 되살릴 수 있게 한 달 붙들어 둔다
+    // (`uploads.releaseDeletedPosts`)
+    if (request.user!.id === post.authorId) await uploads.unlinkUploadsOfPost(id);
     return reply.code(204).send();
   });
 
@@ -218,6 +219,9 @@ export default async function postRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, request.params);
     if (request.user!.role !== '운영진') throw forbidden('운영진만 복구할 수 있습니다.');
     if (!(await posts.restorePost(id))) throw notFound('되살릴 글');
+    // 사진이 아직 남아 있으면 다시 묶는다 — 안 그러면 다음 뒷정리 때 지워진다
+    const post = await posts.getPost(id);
+    if (post) await uploads.linkUploadsToPost(id, collectImages(post.contentJson).map(toStored));
     return { ok: true };
   });
 
@@ -250,7 +254,7 @@ export default async function postRoutes(app: FastifyInstance) {
     return { items: await withMyLikes(id, await posts.listComments(id), request.user?.id) };
   });
 
-  app.post('/posts/:id/comments', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/posts/:id/comments', { preHandler: requireWriter }, async (request, reply) => {
     const { id } = parse(z.object({ id: z.coerce.number().int().positive() }), request.params);
     const input = parse(commentSchema, request.body);
     if (!(await posts.getPost(id))) throw notFound('글');
@@ -265,7 +269,7 @@ export default async function postRoutes(app: FastifyInstance) {
     return reply.code(201).send({ items: await withMyLikes(id, await posts.listComments(id), request.user!.id) });
   });
 
-  app.patch('/comments/:id', { preHandler: requireAuth }, async (request) => {
+  app.patch('/comments/:id', { preHandler: requireWriter }, async (request) => {
     const { id } = parse(idParam, request.params);
     const comment = await posts.getComment(id);
     if (!comment) throw notFound('댓글');

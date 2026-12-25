@@ -41,6 +41,9 @@ export interface PublicUser {
 export interface Me extends PublicUser {
   /** 카카오로 가입했으면 null */
   email: string | null;
+  /** 글쓰기가 막혀 있을 때만. 무기한이면 9999 로 시작한다 */
+  suspendedUntil: string | null;
+  suspendReason: string | null;
 }
 
 export interface Board {
@@ -618,4 +621,53 @@ export interface VisitReport {
   pages: { path: string; title: string | null; views: number; visits: number; stay: number }[];
   events: Record<string, number>;
   searches: { value: string; count: number }[];
+}
+
+/* ── 회원 · 게시글 관리 (어드민) ── */
+
+export type AdminUserFilter = 'all' | '회원' | '판매자' | '운영진' | 'suspended' | 'withdrawn';
+
+export interface AdminUser extends PublicUser {
+  email: string | null;
+  joinedBy: '카카오' | '이메일' | null;
+  createdAt: string;
+  /** 지금 글쓰기가 막혀 있을 때만. 무기한이면 9999 로 시작한다 */
+  suspendedUntil: string | null;
+  suspendReason: string | null;
+  memo: string | null;
+  withdrawnAt: string | null;
+  shopName: string | null;
+  postCount: number;
+  commentCount: number;
+}
+
+export interface AdminPost {
+  id: number;
+  boardSlug: string;
+  boardName: string;
+  category: string | null;
+  title: string;
+  authorId: number;
+  authorNickname: string;
+  isNotice: boolean;
+  views: number;
+  likes: number;
+  commentCount: number;
+  createdAt: string;
+  deletedAt: string | null;
+  /** 누가 지웠는지. 기록이 생기기 전에 지운 글은 null */
+  deletedBy: '본인' | '운영진' | null;
+}
+
+export interface AdminComment {
+  id: number;
+  postId: number;
+  boardSlug: string;
+  postTitle: string;
+  postDeleted: boolean;
+  authorId: number;
+  authorNickname: string;
+  content: string;
+  createdAt: string;
+  deletedAt: string | null;
 }

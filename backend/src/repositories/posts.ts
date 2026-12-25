@@ -379,10 +379,10 @@ async function putQuestion(postId: number, q: QuestionInfo): Promise<void> {
  * 실제로 지우지 않는 이유: 댓글·좋아요가 글을 CASCADE 로 참조하고 있어서
  * 지우면 같이 날아가고, 잘못 지웠을 때 되돌릴 방법이 없다.
  */
-export async function softDeletePost(id: number): Promise<boolean> {
+export async function softDeletePost(id: number, deletedBy: number): Promise<boolean> {
   const { affectedRows } = await execute(
-    'UPDATE posts SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL',
-    [id],
+    'UPDATE posts SET deleted_at = NOW(), deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
+    [deletedBy, id],
   );
   return affectedRows > 0;
 }
@@ -400,7 +400,7 @@ export async function setThumbUrl(postId: number, thumbUrl: string): Promise<voi
 /** 지운 글 되살리기 */
 export async function restorePost(id: number): Promise<boolean> {
   const { affectedRows } = await execute(
-    'UPDATE posts SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL',
+    'UPDATE posts SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND deleted_at IS NOT NULL',
     [id],
   );
   return affectedRows > 0;

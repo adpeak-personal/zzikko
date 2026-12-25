@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { ChevronRight, Eye, List, MessageCircle, ShieldCheck, Store } from 'lucide-react';
 import { apiGet, apiGetOrNull } from '@/lib/api.server';
 import { SITE_URL, articleOg } from '@/lib/seo';
@@ -159,7 +159,9 @@ export default async function PostPage({ params }: Params) {
   }
 
   const post = await getPost(Number(id));
-  if (!post || post.boardSlug !== slug) notFound();
+  if (!post) notFound();
+  // 운영진이 다른 게시판으로 옮긴 글 — 예전 주소로 들어와도 찾아가게 한다
+  if (post.boardSlug !== slug) redirect(`/board/${post.boardSlug}/${post.id}`);
 
   const [comments, me, shops, related] = await Promise.all([
     getComments(post.id),

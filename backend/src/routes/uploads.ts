@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, parse } from '../lib/http.js';
-import { isAdmin, requireAuth } from '../lib/auth.js';
+import { isAdmin, requireWriter } from '../lib/auth.js';
 import { fetchImageFromUrl } from '../lib/fetchImage.js';
 import { saveBuffer, toStored } from '../lib/storage.js';
 import { UnsupportedImageError, isAnimated, processImage } from '../lib/images.js';
@@ -30,7 +30,7 @@ export default async function uploadRoutes(app: FastifyInstance) {
    * 이미지는 webp 로 변환해 저장한다. 용량이 줄기도 하지만, 변환 과정에서
    * EXIF(촬영 위치 포함)가 사라지는 게 더 중요하다 — lib/images.ts 참고.
    */
-  app.post('/uploads/image', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/uploads/image', { preHandler: requireWriter }, async (request, reply) => {
     /*
      * 파일을 직접 올리거나(멀티파트), 이미지 주소를 넘긴다(JSON).
      *

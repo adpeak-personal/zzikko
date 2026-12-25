@@ -70,6 +70,12 @@ CREATE TABLE users (
   bio           VARCHAR(200) NULL,
   -- 판매자면 소속 매장 (매장 생성 후 UPDATE 로 연결)
   shop_id       INT UNSIGNED NULL,
+  -- 운영진이 글쓰기를 막은 회원. 무기한이면 9999-12-31
+  suspended_until DATETIME   NULL,
+  suspend_reason VARCHAR(200) NULL COMMENT '막힌 회원에게 보여준다',
+  admin_memo    VARCHAR(1000) NULL COMMENT '운영진만 본다',
+  -- 탈퇴하면 개인정보를 비우고 줄만 남긴다. 지우면 글·댓글이 CASCADE 로 함께 날아간다
+  withdrawn_at  DATETIME     NULL,
   joined_at     DATE         NOT NULL DEFAULT (CURRENT_DATE),
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -175,6 +181,7 @@ CREATE TABLE posts (
   comment_count INT UNSIGNED NOT NULL DEFAULT 0,
   -- 실제로 지우지 않는다. 지우면 댓글·좋아요가 CASCADE 로 함께 날아가 복구할 수 없다
   deleted_at    DATETIME     NULL COMMENT '지운 시각. NULL 이면 살아 있는 글',
+  deleted_by    INT UNSIGNED NULL COMMENT '지운 사람. 글쓴이와 다르면 운영진이 지운 것',
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

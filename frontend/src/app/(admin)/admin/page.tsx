@@ -79,7 +79,9 @@ export default async function AdminDashboard() {
             {stats.recentUsers.map((user) => (
               <li key={user.id} className="flex items-center gap-2.5 px-5 py-2.5">
                 <Avatar user={user} size={28} />
-                <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{user.nickname}</span>
+                <Link href={`/admin/users/${user.id}`} className="min-w-0 flex-1 truncate text-sm text-gray-800 hover:underline">
+                  {user.nickname}
+                </Link>
                 <span className="shrink-0 text-xs text-gray-400">{user.joinedAt.slice(2).replace(/-/g, '.')}</span>
               </li>
             ))}

@@ -83,6 +83,19 @@ export async function unlinkUploadsOfPost(postId: number) {
   return affectedRows;
 }
 
+/**
+ * 운영진이 지운 지 한 달 넘은 글의 사진을 놓아준다 — 그 뒤 뒷정리가 파일을 지운다.
+ * 바로 놓으면 글을 되살려도 사진이 깨져 있다.
+ */
+export async function releaseDeletedPosts(days = 30) {
+  const { affectedRows } = await execute(
+    `UPDATE uploads u JOIN posts p ON p.id = u.post_id SET u.post_id = NULL
+      WHERE p.deleted_at < NOW() - INTERVAL ? DAY`,
+    [days],
+  );
+  return affectedRows;
+}
+
 /* ── 글이 아닌 콘텐츠(기사·기종) ───────────────────── */
 
 /**
