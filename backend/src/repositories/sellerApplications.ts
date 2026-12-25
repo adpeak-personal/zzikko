@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2';
 import { execute, query, queryOne } from '../db/pool.js';
-import type { SellerApplication, SellerApplicationStatus } from '../types.js';
+import type { MySellerApplication, SellerApplication, SellerApplicationStatus } from '../types.js';
 
 interface Row extends RowDataPacket {
   id: number;
@@ -15,6 +15,8 @@ interface Row extends RowDataPacket {
   status: SellerApplicationStatus;
   memo: string | null;
   shop_id: number | null;
+  user_id: number | null;
+  user_nickname: string | null;
   created_at: string;
 }
 
@@ -45,8 +47,14 @@ const toApplication = (row: Row): SellerApplication => ({
   status: row.status,
   memo: row.memo,
   shopId: row.shop_id,
+  userId: row.user_id,
+  userNickname: row.user_nickname,
   createdAt: row.created_at,
 });
+
+/** 신청한 회원의 닉네임까지 — 운영진이 누구 계정인지 보고 승인한다 */
+const SELECT = `SELECT a.*, u.nickname AS user_nickname
+  FROM seller_applications a LEFT JOIN users u ON u.id = a.user_id`;
 
 /**
  * 신청 폼이 받는 것은 다섯 가지뿐이다 (2026-12-24).
@@ -56,6 +64,7 @@ const toApplication = (row: Row): SellerApplication => ({
  *    물어볼 게 많을수록 신청을 중간에 그만둔다. 나머지는 전화로 묻는 편이 빠르다.
  */
 export interface NewApplication {
+  userId: number;
   shopName: string;
   manager: string;
   phone: string;
@@ -65,33 +74,31 @@ export interface NewApplication {
 
 export async function createApplication(input: NewApplication): Promise<number> {
   const result = await execute(
-    `INSERT INTO seller_applications (shop_name, manager, phone, region, area)
-     VALUES (?, ?, ?, ?, ?)`,
-    [input.shopName, input.manager, input.phone, input.region, input.area ?? null],
+    `INSERT INTO seller_applications (user_id, shop_name, manager, phone, region, area)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [input.userId, input.shopName, input.manager, input.phone, input.region, input.area ?? null],
   );
   return result.insertId;
 }
 
 /**
- * 같은 번호로 또 넣었는지 본다.
+ * 그 회원의 진행 중이거나 승인된 신청. 있으면 새로 받지 않고 이걸 보여준다.
  *
- * 폼을 두 번 눌렀거나 장난으로 도배하는 걸 막는 용도라, 막지 않고 "이미 접수됨"으로
- * 돌려준다 — 신청자 입장에서는 성공으로 보이는 편이 낫다.
+ * '보류' 는 뺀다 — 한 번 보류됐다고 다시 신청할 길까지 막지는 않는다.
  */
-export async function findRecentByPhone(phone: string, withinHours = 24): Promise<SellerApplication | null> {
+export async function findOpenByUser(userId: number): Promise<(MySellerApplication & { id: number }) | null> {
   const row = await queryOne<Row>(
-    `SELECT * FROM seller_applications
-      WHERE phone = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? HOUR)
-      ORDER BY created_at DESC LIMIT 1`,
-    [phone, withinHours],
+    `SELECT id, shop_name, status, created_at FROM seller_applications
+      WHERE user_id = ? AND status <> '보류' ORDER BY id DESC LIMIT 1`,
+    [userId],
   );
-  return row ? toApplication(row) : null;
+  return row ? { id: row.id, shopName: row.shop_name, status: row.status, createdAt: row.created_at } : null;
 }
 
 export async function listApplications(status?: SellerApplicationStatus): Promise<SellerApplication[]> {
   const rows = status
-    ? await query<Row>('SELECT * FROM seller_applications WHERE status = ? ORDER BY created_at DESC', [status])
-    : await query<Row>('SELECT * FROM seller_applications ORDER BY created_at DESC');
+    ? await query<Row>(`${SELECT} WHERE a.status = ? ORDER BY a.created_at DESC`, [status])
+    : await query<Row>(`${SELECT} ORDER BY a.created_at DESC`);
   return rows.map(toApplication);
 }
 
@@ -103,7 +110,7 @@ export async function countByStatus(): Promise<{ status: SellerApplicationStatus
 }
 
 export async function getApplication(id: number): Promise<SellerApplication | null> {
-  const row = await queryOne<Row>('SELECT * FROM seller_applications WHERE id = ?', [id]);
+  const row = await queryOne<Row>(`${SELECT} WHERE a.id = ?`, [id]);
   return row ? toApplication(row) : null;
 }
 
@@ -137,7 +144,7 @@ export async function setShop(id: number, shopId: number): Promise<void> {
 }
 
 /**
- * 승인됐는데 아직 매장이 안 붙은 신청들.
+ * 승인됐는데 아직 매장이 안 붙은 신청들. **가입 없이 받던 때의 신청(`user_id` 없음)만** 해당한다.
  *
  * 승인할 때 그 번호로 가입한 회원이 없으면 매장을 못 만든다. 그래서 **나중에 그 번호로
  * 가입하는 순간** 자동으로 판매자가 되게 하려고, 가입 끝에서 이 목록을 훑는다
@@ -149,9 +156,9 @@ export async function setShop(id: number, shopId: number): Promise<void> {
  */
 export async function listApprovedUnlinked(): Promise<SellerApplication[]> {
   const rows = await query<Row>(
-    `SELECT * FROM seller_applications
-      WHERE status = '승인' AND shop_id IS NULL
-      ORDER BY created_at DESC`,
+    `${SELECT}
+      WHERE a.status = '승인' AND a.shop_id IS NULL AND a.user_id IS NULL
+      ORDER BY a.created_at DESC`,
   );
   return rows.map(toApplication);
 }

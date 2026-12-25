@@ -30,7 +30,7 @@ export default async function MyShopPage() {
           <p className="mt-2 text-[15px] leading-relaxed text-gray-600">
             입점 신청이 승인되면 매장이 만들어집니다.
             <br />
-            신청하셨는데 안 보이면, <b>신청하신 번호로 가입</b>하셨는지 확인해 주세요.
+            신청하셨는데 안 보이면, <b>신청하신 계정으로 로그인</b>하셨는지 확인해 주세요.
           </p>
           <Link
             href="/seller"

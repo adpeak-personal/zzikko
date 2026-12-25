@@ -262,8 +262,14 @@ export interface SellerApplication {
   memo: string | null;
   /** 승인하면서 만든 매장. 있으면 이미 판매자로 전환된 것이다 */
   shopId: number | null;
+  /** 신청한 회원. null 이면 가입 없이 받던 때의 신청이다 */
+  userId: number | null;
+  userNickname: string | null;
   createdAt: string;
 }
+
+/** 신청한 본인에게 보여주는 것. 운영진 메모는 넣지 않는다 */
+export type MySellerApplication = Pick<SellerApplication, 'shopName' | 'status' | 'createdAt'>;
 
 /* ── 시세 리포트 (SEO·GEO) ───────────────────────────────────────────
  * 사이트 게시판(posts)과 분리된 콘텐츠다. /sise 목록과 상세에만 나온다.

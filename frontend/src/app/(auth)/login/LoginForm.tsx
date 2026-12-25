@@ -79,7 +79,10 @@ export function LoginForm({ next, kakao, errorCode }: { next?: string; kakao: bo
 
       <p className="mt-4 text-center text-sm text-gray-500">
         아직 회원이 아니신가요?{' '}
-        <Link href="/signup" className="font-semibold text-zz-600 hover:underline">
+        <Link
+          href={next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'}
+          className="font-semibold text-zz-600 hover:underline"
+        >
           회원가입
         </Link>
       </p>

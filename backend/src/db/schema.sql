@@ -391,10 +391,13 @@ CREATE TABLE seller_applications (
   status     ENUM('신청','연락중','승인','보류') NOT NULL DEFAULT '신청',
   memo       TEXT         NULL COMMENT '운영진 메모 — 신청자에게 보이지 않는다',
   shop_id    INT UNSIGNED NULL COMMENT '승인하면서 만든 매장 — 있으면 이미 판매자로 전환됐다',
+  user_id    INT UNSIGNED NULL COMMENT '신청한 회원. NULL 이면 가입 없이 받던 때의 신청이다',
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_seller_apps (status, created_at DESC)
+  KEY idx_seller_apps (status, created_at DESC),
+  KEY idx_seller_apps_user (user_id, id),
+  CONSTRAINT fk_seller_apps_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ─────────────────────────────────────────────────────────────

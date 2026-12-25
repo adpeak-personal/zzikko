@@ -30,7 +30,7 @@ function Row({ item, onChanged }: { item: SellerApplication; onChanged: (message
   /**
    * ⚠️ **'승인' 을 누르면 서버가 그 자리에서 판매자로 만든다**(`lib/seller.ts`).
    *    그 결과를 `activated` 로 받아 알려 준다 — 말해 주지 않으면 승인이 끝난 줄 알지만
-   *    정작 그 사장님은 글을 못 쓰는 상태가 된다. 가장 흔한 원인은 **아직 가입을 안 한 것**이다.
+   *    정작 그 사장님은 글을 못 쓰는 상태가 된다. 가입 없이 받던 때의 신청에서만 생긴다.
    */
   const patch = async (body: Record<string, unknown>) => {
     setSaving(true);
@@ -72,6 +72,7 @@ function Row({ item, onChanged }: { item: SellerApplication; onChanged: (message
         </a>{' '}
         · {item.region}
         {item.area ? ` ${item.area}` : ''}
+        {item.userNickname ? ` · 회원 ${item.userNickname}` : ' · 가입 전 신청'}
       </p>
 
       {/* 지금은 안 받는 항목이지만 예전 신청서에는 들어 있다 — 있을 때만 보여준다 */}

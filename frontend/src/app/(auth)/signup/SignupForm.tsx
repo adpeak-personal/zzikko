@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { ApiError, apiFetch } from '@/lib/api';
+import { safeNext } from '@/lib/utils';
 import { AgreeCheckbox, KakaoButton, OrDivider } from '@/components/auth/KakaoButton';
 
 const REGIONS = ['서울', '경기·인천', '부산', '대구', '대전', '광주', '강원', '제주'];
@@ -18,7 +19,7 @@ const sideButton =
  * 이메일 가입 — 휴대폰 인증을 거쳐야 가입 버튼이 동작한다.
  * 카카오 계정은 카카오가 이미 휴대폰을 확인했으므로 카카오 가입에는 인증을 걸지 않는다.
  */
-export function SignupForm({ kakao, phoneReady }: { kakao: boolean; phoneReady: boolean }) {
+export function SignupForm({ next, kakao, phoneReady }: { next?: string; kakao: boolean; phoneReady: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,7 +90,7 @@ export function SignupForm({ kakao, phoneReady }: { kakao: boolean; phoneReady: 
           agree: form.agree === 'on',
         }),
       });
-      router.replace('/');
+      router.replace(safeNext(next));
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '가입하지 못했어요.');
@@ -105,7 +106,7 @@ export function SignupForm({ kakao, phoneReady }: { kakao: boolean; phoneReady: 
       {kakao && (
         <>
           <div className="mt-5">
-            <KakaoButton label="카카오로 3초 만에 가입하기" />
+            <KakaoButton next={next} label="카카오로 3초 만에 가입하기" />
           </div>
           <OrDivider />
         </>
@@ -209,7 +210,10 @@ export function SignupForm({ kakao, phoneReady }: { kakao: boolean; phoneReady: 
 
       <p className="mt-4 text-center text-sm text-gray-500">
         이미 회원이신가요?{' '}
-        <Link href="/login" className="font-semibold text-zz-600 hover:underline">
+        <Link
+          href={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
+          className="font-semibold text-zz-600 hover:underline"
+        >
           로그인
         </Link>
       </p>

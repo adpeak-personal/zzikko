@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Coins, MessageSquareText, Search, Zap } from 'lucide-react';
-import { SellerApplyForm } from './SellerApplyForm';
+import { ApplySection } from './ApplySection';
 
 export const metadata: Metadata = {
   title: '판매자 입점 신청',
@@ -42,15 +42,11 @@ const BENEFITS = [
 const FAQ = [
   {
     q: '정말 공짜인가요?',
-    a: '입점비와 시세표 등록비는 0원이고, 이건 계속 0원으로 둘 생각입니다. 나중에 따로 유료 상품이 생기더라도 그건 원하시는 분만 쓰시는 것이고, 입점해서 조건을 올리는 일 자체에는 돈을 받지 않습니다.',
+    a: '네. 입점비와 시세표 등록비는 0원이고, 이건 계속 0원으로 둘 생각입니다. 유료 정책은 사이트가 활성화되고 판매자분들께도 충분한 수익이 날 때 진행할 예정입니다.',
   },
   {
     q: '시세표는 누가 올리나요?',
     a: '매장에서 직접 올리십니다. 승인되면 성지 시세표 게시판에 글쓰기가 열리고, 쓰시던 표를 사진으로 올리거나 기종과 금액을 적어 올리시면 됩니다. 몇 분이면 됩니다.',
-  },
-  {
-    q: '조건이 경쟁 매장에 다 보이는 거 아닌가요?',
-    a: '시세표 성격상 공개가 기본이지만, 공개 범위는 매장에서 정하시면 됩니다. 할부원금을 적지 않고 "문의" 로만 올리셔도 됩니다.',
   },
   {
     q: '지금 회원이 얼마나 되나요?',
@@ -100,11 +96,10 @@ export default function SellerPage() {
         <h2 className="text-lg font-bold text-gray-900">이렇게 진행됩니다</h2>
         <ol className="mt-4 space-y-4">
           {[
-            ['신청', '아래 폼에 연락처만 남겨주세요. 가입 안 하셔도 됩니다.'],
+            // ⚠️ 가입이 먼저다 — 승인하면 신청한 계정에 매장이 붙는다.
+            ['가입', '카카오로 3초면 됩니다. 이 계정에 매장을 연결합니다.'],
+            ['신청', '아래 신청서에 매장 이름과 연락처를 남겨주세요.'],
             ['연락', '영업일 1~2일 안에 전화드려 조건과 공개 범위를 맞춥니다.'],
-            // ⚠️ 가입 단계를 빼지 말 것 — 승인은 신청서의 번호로 회원을 찾아 붙인다.
-            //    같은 번호로 가입돼 있지 않으면 승인해도 글을 쓸 수 없다.
-            ['가입', '신청하신 번호로 회원가입해 주세요. 그 번호로 매장을 연결합니다.'],
             ['시작', '승인하는 즉시 매장 페이지가 생기고, 바로 시세표를 올리실 수 있습니다.'],
           ].map(([title, body], index) => (
             <li key={title} className="flex gap-3.5">
@@ -121,7 +116,7 @@ export default function SellerPage() {
       </section>
 
       <section id="apply" className="mt-8 scroll-mt-20">
-        <SellerApplyForm />
+        <ApplySection />
       </section>
 
       <section className="mt-8">

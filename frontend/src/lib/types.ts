@@ -266,8 +266,14 @@ export interface SellerApplication {
   memo: string | null;
   /** 승인하면서 만든 매장. 있으면 이미 판매자로 전환된 것이다 */
   shopId: number | null;
+  /** 신청한 회원. null 이면 가입 없이 받던 때의 신청이다 */
+  userId: number | null;
+  userNickname: string | null;
   createdAt: string;
 }
+
+/** 신청한 본인에게 보여주는 것. 운영진 메모는 넣지 않는다 */
+export type MySellerApplication = Pick<SellerApplication, 'shopName' | 'status' | 'createdAt'>;
 
 /**
  * '승인' 으로 바꿨을 때 서버가 함께 돌려주는 전환 결과 (`backend/src/lib/seller.ts`).

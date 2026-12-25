@@ -10,10 +10,10 @@ import * as shops from '../repositories/shops.js';
 /**
  * 판매자 입점 신청.
  *
- * POST 는 로그인 없이 누구나 부를 수 있다 (아직 회원이 아닌 판매자가 쓰는 창구라서).
- * 그래서 아래 두 가지로 도배를 막는다.
+ * **로그인한 회원만 신청한다.** 신청서에 계정이 적혀 있어야 승인할 때 바로 매장을 붙일 수 있다
+ * (카카오 가입자는 번호가 없어 연락처로는 못 찾는다). 도배는 두 가지로 막는다.
  *  - 같은 IP 에서 짧은 시간에 여러 번 → 429
- *  - 같은 번호로 24시간 안에 다시 → 새로 만들지 않고 "이미 접수됨"으로 응답
+ *  - 진행 중이거나 승인된 신청이 있으면 → 새로 만들지 않고 "이미 접수됨"으로 응답
  */
 
 const REGIONS = ['서울', '경기·인천', '부산', '대구', '대전', '광주', '강원', '제주'] as const;
@@ -30,8 +30,7 @@ const myShopSchema = z.object({
  * 받는 것은 다섯 가지뿐이다 (2026-12-24). 취급 통신사·지금 올리는 곳·하고 싶은 말은 뺐다 —
  * 물어볼 게 많을수록 신청을 중간에 그만두고, 나머지는 전화로 묻는 편이 빠르다.
  *
- * ⚠️ **연락처는 승인할 때 회원을 찾는 열쇠다**(`lib/seller.ts`). 숫자만 남겨 저장하므로,
- *    `normalizePhone` 과 같은 모양이 되게 해야 가입한 번호와 맞춰볼 수 있다.
+ * 연락처는 전화를 드리는 데 쓴다. 숫자만 남겨 저장한다.
  */
 const applySchema = z.object({
   shopName: z.string().trim().min(1, '매장 이름을 입력해주세요.').max(60),
@@ -76,16 +75,27 @@ function overLimit(ip: string): boolean {
 }
 
 export default async function sellerRoutes(app: FastifyInstance) {
-  app.post('/seller-applications', async (request, reply) => {
+  /** 내 신청이 어디까지 갔는지 — 신청 화면이 폼 대신 진행 상태를 보여주려고 부른다 */
+  app.get('/seller-applications/mine', { preHandler: requireAuth }, async (request) => {
+    const mine = await applications.findOpenByUser(request.user!.id);
+    if (!mine) return { application: null };
+    const { shopName, status, createdAt } = mine;
+    return { application: { shopName, status, createdAt } };
+  });
+
+  app.post('/seller-applications', { preHandler: requireAuth }, async (request, reply) => {
     if (overLimit(request.ip)) throw tooManyRequests('잠시 후 다시 시도해주세요.');
 
     const input = parse(applySchema, request.body);
 
+    const userId = request.user!.id;
+    if (await shops.getShopByOwner(userId)) throw badRequest('이미 입점한 매장이 있습니다.');
+
     // 두 번 눌렀거나 다시 보낸 경우 — 중복을 쌓지 않고 접수된 것으로 응답한다
-    const existing = await applications.findRecentByPhone(input.phone);
+    const existing = await applications.findOpenByUser(userId);
     if (existing) return reply.code(200).send({ id: existing.id, duplicated: true });
 
-    const id = await applications.createApplication(input);
+    const id = await applications.createApplication({ ...input, userId });
     request.log.info({ id, shopName: input.shopName }, '판매자 입점 신청');
 
     // 알림이 실패해도 접수는 성공이다 — 신청자에게 다시 넣으라고 할 일이 아니다
@@ -107,7 +117,7 @@ export default async function sellerRoutes(app: FastifyInstance) {
    * 역할을 올려서 바로 시세를 올릴 수 있게 한다(`lib/seller.ts`).
    *
    * 응답의 `activated` 로 결과를 알려 준다. 말해 주지 않으면 운영진은 승인이 끝난 줄 알지만
-   * 정작 그 사장님은 글을 못 쓰는 상태가 된다 — 가장 흔한 경우가 **아직 가입을 안 한 것**이다.
+   * 정작 그 사장님은 글을 못 쓰는 상태가 된다 — 가입 없이 받던 때의 신청이 그렇다.
    */
   app.patch('/admin/seller-applications/:id', { preHandler: requireAdmin }, async (request) => {
     const { id } = parse(idParam, request.params);

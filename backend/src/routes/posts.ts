@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { badRequest, forbidden, notFound, parse } from '../lib/http.js';
+import { badRequest, forbidden, notFound, parse, unauthorized } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
 import { collectImages, findForbiddenNode, isEmptyDoc } from '../lib/editor.js';
 import { toStored } from '../lib/storage.js';
@@ -9,6 +9,7 @@ import * as uploads from '../repositories/uploads.js';
 import * as boards from '../repositories/boards.js';
 import * as posts from '../repositories/posts.js';
 import * as shops from '../repositories/shops.js';
+import * as users from '../repositories/users.js';
 
 const listQuery = z.object({
   boardSlug: z.string().max(40).optional(),
@@ -112,7 +113,10 @@ export default async function postRoutes(app: FastifyInstance) {
 
   app.post('/posts', { preHandler: requireAuth }, async (request, reply) => {
     const input = parse(createSchema, request.body);
-    const user = request.user!;
+    // ⚠️ 역할은 토큰이 아니라 DB 에서 본다. 토큰 속 값은 로그인 시점 것이라, 로그인한 채로 입점이
+    //    승인된 사장님이 다시 로그인하기 전까지 시세표를 못 올린다.
+    const user = await users.findById(request.user!.id);
+    if (!user) throw unauthorized();
 
     const board = await boards.getBoard(input.boardSlug);
     if (!board) throw badRequest('없는 게시판입니다.');

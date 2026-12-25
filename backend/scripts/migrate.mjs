@@ -630,6 +630,16 @@ const steps = [
     ],
   },
   {
+    name: 'seller_applications.user_id — 신청한 회원',
+    check: (c) => hasColumn(c, 'seller_applications', 'user_id'),
+    sql: [
+      `ALTER TABLE seller_applications
+         ADD COLUMN user_id INT UNSIGNED NULL COMMENT '신청한 회원. NULL 이면 가입 없이 받던 때의 신청이다',
+         ADD KEY idx_seller_apps_user (user_id, id),
+         ADD CONSTRAINT fk_seller_apps_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL`,
+    ],
+  },
+  {
     name: 'shops 카카오톡·사전승낙서 링크',
     check: (c) => hasColumn(c, 'shops', 'kakao_url'),
     sql: [
