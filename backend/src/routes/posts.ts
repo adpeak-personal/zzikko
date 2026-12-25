@@ -4,6 +4,7 @@ import { badRequest, forbidden, notFound, parse, unauthorized } from '../lib/htt
 import { requireAuth } from '../lib/auth.js';
 import { collectImages, findForbiddenNode, isEmptyDoc } from '../lib/editor.js';
 import { toStored } from '../lib/storage.js';
+import { recordEvent } from '../lib/visits.js';
 import { ensureThumbnail } from '../lib/thumbnail.js';
 import * as uploads from '../repositories/uploads.js';
 import * as boards from '../repositories/boards.js';
@@ -156,6 +157,7 @@ export default async function postRoutes(app: FastifyInstance) {
       deal,
       question: input.question,
     });
+    recordEvent(request, 'post');
 
     await attachImages(id, input.contentJson, 'create');
     return reply.code(201).send(await posts.getPost(id));
@@ -259,6 +261,7 @@ export default async function postRoutes(app: FastifyInstance) {
       content: input.content,
       parentId: input.parentId ?? null,
     });
+    recordEvent(request, 'comment');
     return reply.code(201).send({ items: await withMyLikes(id, await posts.listComments(id), request.user!.id) });
   });
 

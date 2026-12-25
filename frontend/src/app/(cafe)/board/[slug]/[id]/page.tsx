@@ -356,6 +356,7 @@ function ShopLinks({ shop }: { shop: Shop }) {
       {shop.kakaoUrl && (
         <a
           href={shop.kakaoUrl}
+          data-visit-click="shop_kakao"
           target="_blank"
           rel="nofollow noopener noreferrer"
           className="inline-flex items-center gap-2 rounded-xl bg-[#fee500] px-4 py-2.5 text-sm font-bold text-[#3c1e1e] hover:brightness-95"
@@ -366,6 +367,7 @@ function ShopLinks({ shop }: { shop: Shop }) {
       {shop.preconUrl && (
         <a
           href={shop.preconUrl}
+          data-visit-click="shop_precon"
           target="_blank"
           rel="nofollow noopener noreferrer"
           className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50"

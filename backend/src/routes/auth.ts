@@ -8,6 +8,7 @@ import { sendSms, smsReady } from '../lib/sms.js';
 import { fetchKakaoProfile, kakaoAuthorizeUrl, kakaoReady } from '../lib/kakao.js';
 import { signToken, verifyToken } from '../lib/signed.js';
 import * as seller from '../lib/seller.js';
+import { recordEvent } from '../lib/visits.js';
 import * as users from '../repositories/users.js';
 import * as phone from '../repositories/phone.js';
 
@@ -168,6 +169,7 @@ export default async function authRoutes(app: FastifyInstance) {
     // 입점 신청이 먼저 승인돼 있었다면 그 자리에서 판매자가 된다 (`lib/seller.ts`).
     // 가입을 막지 않도록 안에서 오류를 삼킨다.
     await seller.activateByPhoneHash(verified.phoneHash);
+    recordEvent(request, 'signup');
 
     const row = (await users.findById(id))!;
     startSession(reply, row);
@@ -262,6 +264,7 @@ export default async function authRoutes(app: FastifyInstance) {
         avatarColor: avatarColor(input.nickname),
       });
       row = (await users.findById(id))!;
+      recordEvent(request, 'signup');
     }
 
     reply.clearCookie(KAKAO_SIGNUP_COOKIE, { path: '/' });

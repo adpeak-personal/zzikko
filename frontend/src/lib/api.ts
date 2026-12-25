@@ -9,6 +9,8 @@
  * 서버 컴포넌트에서 쓸 함수는 `api.server.ts` 에 둔다.
  */
 
+import { currentVisit } from './visit';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -27,11 +29,13 @@ export async function toApiError(res: Response) {
 
 /** 브라우저 전용 — 로그인 쿠키가 자동으로 실린다 */
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  // 가입·글쓰기가 어느 방문에서 나왔는지 잇는다 (어드민 방문자 리포트)
+  const visit = init?.method === 'POST' ? currentVisit() : null;
   const res = await fetch(`/api/v1${path}`, {
     ...init,
     // 본문이 있을 때만 JSON 이라고 알린다. 본문 없는 POST(로그아웃 등)에 붙이면
     // Fastify 가 "Body cannot be empty" 로 400 을 돌려준다.
-    headers: { ...(init?.body != null && { 'Content-Type': 'application/json' }), ...init?.headers },
+    headers: { ...(init?.body != null && { 'Content-Type': 'application/json' }), ...(visit && { 'x-visit': visit }), ...init?.headers },
   });
   if (!res.ok) throw await toApiError(res);
   return res.json() as Promise<T>;

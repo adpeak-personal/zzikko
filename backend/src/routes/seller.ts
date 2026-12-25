@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { badRequest, forbidden, notFound, parse, tooManyRequests } from '../lib/http.js';
 import { requireAdmin, requireAuth } from '../lib/auth.js';
 import * as seller from '../lib/seller.js';
+import { recordEvent } from '../lib/visits.js';
 import { checkKakaoUrl, checkPreconUrl } from '../lib/shopLinks.js';
 import * as applications from '../repositories/sellerApplications.js';
 import * as shops from '../repositories/shops.js';
@@ -100,6 +101,7 @@ export default async function sellerRoutes(app: FastifyInstance) {
 
     // 알림이 실패해도 접수는 성공이다 — 신청자에게 다시 넣으라고 할 일이 아니다
     void seller.notifyNewApplication(input);
+    recordEvent(request, 'seller_apply');
 
     return reply.code(201).send({ id, duplicated: false });
   });

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   BadgeCheck,
   BarChart3,
+  ChartNoAxesColumn,
   Flag,
   KeyRound,
   LayoutDashboard,
@@ -26,7 +27,10 @@ import { cn } from '@/lib/utils';
 const SECTIONS = [
   {
     title: '현황',
-    items: [{ href: '/admin', label: '대시보드', icon: LayoutDashboard }],
+    items: [
+      { href: '/admin', label: '대시보드', icon: LayoutDashboard },
+      { href: '/admin/visits', label: '방문자 리포트', icon: ChartNoAxesColumn },
+    ],
   },
   {
     title: '콘텐츠',
@@ -61,7 +65,6 @@ const SECTIONS = [
   {
     title: '기타',
     items: [
-      { href: '/admin/stats', label: '통계', icon: BarChart3, soon: true },
       { href: '/admin/settings', label: '사이트 설정', icon: Settings, soon: true },
     ],
   },

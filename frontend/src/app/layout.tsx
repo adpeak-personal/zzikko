@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { SITE, SITE_TITLE } from '@/config/brand';
 import { DEFAULT_OG_IMAGE, SITE_URL } from '@/lib/seo';
+import { VisitTracker } from '@/components/layout/VisitTracker';
 import './globals.css';
 
 /**
@@ -66,7 +67,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       {/* 화면 껍데기(헤더·사이드바)는 (cafe) / (admin) 레이아웃이 각각 만든다 */}
-      <body className="flex min-h-screen flex-col">{children}</body>
+      <body className="flex min-h-screen flex-col">
+        {children}
+        <VisitTracker />
+      </body>
     </html>
   );
 }

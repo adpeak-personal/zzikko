@@ -564,3 +564,43 @@ export interface RankJob {
   id:number; url:string; keyword:string; createdAt:string; finishedAt:string|null;
   status:'waiting'|'running'|'done'; report:RankReport|null;
 }
+
+/* ── 방문자 리포트 ── */
+
+export interface VisitSums {
+  visitors: number;
+  visits: number;
+  views: number;
+  /** 방문 한 번에 머문 평균 시간(초) */
+  stay: number;
+  /** 한 쪽만 보고 나간 비율 0~1 */
+  bounce: number;
+  signups: number;
+}
+
+export type VisitGroup = VisitSums & { name: string };
+
+export interface VisitReport {
+  days: number;
+  from: string;
+  to: string;
+  /** 기록을 시작한 날 */
+  since: string | null;
+  /** 최근 5분 안에 본 사람 */
+  live: number;
+  /** joined 는 실제 가입자 수. signups 는 그중 방문 기록과 이어진 수 */
+  now: VisitSums & { joined: number };
+  before: (VisitSums & { joined: number }) | null;
+  trend: VisitGroup[];
+  hours: VisitGroup[];
+  sources: VisitGroup[];
+  referrers: VisitGroup[];
+  campaigns: VisitGroup[];
+  landings: VisitGroup[];
+  devices: VisitGroup[];
+  returning: VisitGroup[];
+  funnel: { visits: number; browsed: number; auth: number; signup: number };
+  pages: { path: string; title: string | null; views: number; visits: number; stay: number }[];
+  events: Record<string, number>;
+  searches: { value: string; count: number }[];
+}

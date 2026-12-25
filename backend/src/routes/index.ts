@@ -21,6 +21,7 @@ import sellerRoutes from './seller.js';
 import modelPriceRoutes from './modelPrices.js';
 import siseRoutes from './sise.js';
 import planRoutes from './plans.js';
+import visitRoutes from './visits.js';
 
 const boardPatchSchema = z.object({
   name: z.string().trim().min(1).max(40).optional(),
@@ -81,6 +82,7 @@ export default async function routes(app: FastifyInstance) {
   await app.register(siseRoutes);
   await app.register(modelPriceRoutes);
   await app.register(planRoutes);
+  await app.register(visitRoutes);
   // 운영진 전용 훅을 플러그인 안에 거므로 다른 라우트에는 번지지 않는다
   await app.register(nworkRoutes);
   await app.register(blogRoutes);

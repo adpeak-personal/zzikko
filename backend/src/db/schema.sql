@@ -29,6 +29,9 @@ DROP TABLE IF EXISTS
   news_feed,
   sise_reports,
   sise_sheets, seller_applications;
+DROP TABLE IF EXISTS visit_events;
+DROP TABLE IF EXISTS visit_pages;
+DROP TABLE IF EXISTS visits;
 DROP TABLE IF EXISTS phone_verifications;
 DROP TABLE IF EXISTS blog_drafts;
 DROP TABLE IF EXISTS blog_profiles;
@@ -399,6 +402,56 @@ CREATE TABLE seller_applications (
   KEY idx_seller_apps (status, created_at DESC),
   KEY idx_seller_apps_user (user_id, id),
   CONSTRAINT fk_seller_apps_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ─────────────────────────────────────────────────────────────
+-- 방문 기록 (어드민 방문자 리포트). IP·회원 번호는 넣지 않는다 — 처리방침의 약속이다
+-- ─────────────────────────────────────────────────────────────
+CREATE TABLE visits (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  visit_key    CHAR(36)     NOT NULL COMMENT '한 번 방문의 임의 번호',
+  visitor_key  CHAR(36)     NOT NULL COMMENT '하루만 쓰고 버리는 임의 번호 — 날짜를 넘겨 이어지지 않는다',
+  is_returning TINYINT(1)   NOT NULL DEFAULT 0,
+  source       VARCHAR(60)  NOT NULL COMMENT '네이버 검색 · 직접 방문 …',
+  is_ad        TINYINT(1)   NOT NULL DEFAULT 0,
+  referrer     VARCHAR(300) NULL COMMENT '앞 주소 (물음표 뒤는 버린다)',
+  utm_source   VARCHAR(60)  NULL,
+  utm_medium   VARCHAR(60)  NULL,
+  utm_campaign VARCHAR(80)  NULL,
+  device       ENUM('mobile','tablet','desktop') NOT NULL,
+  is_member    TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '로그인한 채로 봤는지만 — 누구인지는 적지 않는다',
+  landing_path VARCHAR(200) NOT NULL COMMENT '처음 본 쪽',
+  started_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_visits_key (visit_key),
+  KEY idx_visits_started (started_at),
+  KEY idx_visits_last (last_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE visit_pages (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  visit_id   BIGINT UNSIGNED NOT NULL,
+  path       VARCHAR(200) NOT NULL,
+  title      VARCHAR(150) NULL,
+  seconds    SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '화면을 실제로 보고 있던 시간',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_visit_pages_visit (visit_id),
+  KEY idx_visit_pages_created (created_at),
+  CONSTRAINT fk_visit_pages_visit FOREIGN KEY (visit_id) REFERENCES visits (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE visit_events (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  visit_id   BIGINT UNSIGNED NOT NULL,
+  type       VARCHAR(20)  NOT NULL COMMENT 'signup · seller_apply · post · comment · search · shop_kakao …',
+  value      VARCHAR(60)  NULL COMMENT '검색어',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_visit_events_visit (visit_id, type),
+  KEY idx_visit_events_created (created_at, type),
+  CONSTRAINT fk_visit_events_visit FOREIGN KEY (visit_id) REFERENCES visits (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ─────────────────────────────────────────────────────────────

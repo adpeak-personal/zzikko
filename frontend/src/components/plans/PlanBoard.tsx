@@ -219,6 +219,7 @@ function PlanCard({ plan }: { plan: MvnoPlan }) {
       <div className="mt-auto pt-3">
         <a
           href={plan.sourceUrl}
+          data-visit-click="plan"
           target="_blank"
           rel="nofollow noopener noreferrer"
           className="flex items-center justify-center gap-1 rounded-lg border border-gray-200 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
