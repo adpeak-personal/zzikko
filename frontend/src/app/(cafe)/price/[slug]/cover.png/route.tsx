@@ -1,10 +1,8 @@
 import { apiGetPublic } from '@/lib/api.server';
-import { renderCover, type Device } from '@/lib/cover-image';
+import { deviceOf, renderCover } from '@/lib/cover-image';
 import type { ModelPriceReport } from '@/lib/types';
 
 /** 기종 가격 글 제목 이미지 — 그 기종의 생김새(바형·플립·폴드)로 그린다 */
-
-const deviceOf = (name: string): Device => (/폴드|듀오/.test(name) ? 'fold' : /플립/.test(name) ? 'flip' : 'bar');
 
 async function findReport(slug: string, version: string | null) {
   // ⚠️ `/model-prices/:slug` 로 받지 말 것 — 부를 때마다 조회수가 오른다

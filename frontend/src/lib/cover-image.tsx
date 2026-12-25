@@ -19,6 +19,9 @@ import { COVER_SIZE } from '@/lib/sise-cover';
 
 export type Device = 'bar' | 'flip' | 'fold';
 
+/** 기종 이름으로 생김새를 고른다 */
+export const deviceOf = (name: string): Device => (/폴드|듀오/.test(name) ? 'fold' : /플립/.test(name) ? 'flip' : 'bar');
+
 type Style = React.CSSProperties;
 
 const PALETTES = [
@@ -38,15 +41,67 @@ const SHELL = 'linear-gradient(150deg, #f8fafc, #cbd5e1)';
 
 let font: Promise<Buffer> | null = null;
 /** 한글 2,350자만 추린 Noto Sans KR (SIL OFL). 이 글꼴이 없으면 한글이 네모로 나온다 */
-const loadFont = () => (font ??= readFile(join(process.cwd(), 'public/fonts/NotoSansKR-800.ttf')));
+export const loadFont = () => (font ??= readFile(join(process.cwd(), 'public/fonts/NotoSansKR-800.ttf')));
 
-/** 로고 심볼(`app/icon.svg` 와 같은 모양) */
-function Mark({ size, box, check, style }: { size: number; box: string; check: string; style?: Style }) {
+/**
+ * 로고 심볼(`app/icon.svg` 와 같은 모양).
+ * `pad` 는 둘레의 빈 자리다. 기울인 휴대폰 안에서는 그림의 가장자리가 잘려서 여유를 둔다
+ */
+export function Mark({ size, box, check, pad = 0, style }: { size: number; box: string; check: string; pad?: number; style?: Style }) {
+  const scale = 1 + (pad * 2) / 64;
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" style={{ transform: 'rotate(-8deg)', ...style }}>
-      <rect x="6" y="6" width="52" height="52" rx="15" fill={box} />
-      <path d="M20 33.5l8.5 8.5L45 24" fill="none" stroke={check} strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size * scale} height={size * scale} viewBox={`${-pad} ${-pad} ${64 + pad * 2} ${64 + pad * 2}`} style={style}>
+      <g transform="rotate(-8 32 32)">
+        <rect x="6" y="6" width="52" height="52" rx="15" fill={box} />
+        <path d="M20 33.5l8.5 8.5L45 24" fill="none" stroke={check} strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
     </svg>
+  );
+}
+
+/** 글자 폭을 어림한다 (글자 크기 1 기준). 실제보다 조금 넓게 잡는다 */
+const widthOf = (text: string) =>
+  [...text].reduce((sum, char) => sum + (/[가-힣]/.test(char) ? 0.92 : char === ' ' ? 0.25 : 0.62), 0);
+
+function wrap(words: string[], width: number) {
+  const lines: string[] = [];
+  for (const word of words) {
+    const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+    if (lines.length && widthOf(joined) <= width) lines[lines.length - 1] = joined;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+/**
+ * 칸(폭 × 줄 수)에 맞는 글자 크기와 줄 나눔을 정한다. 줄 길이는 서로 비슷하게 맞춘다.
+ *
+ * ⚠️ 줄바꿈을 그리는 쪽에 맡기지 말 것 — `keep-all` 을 줘도 한글과 숫자 사이를 끊어서
+ *    "플립8" 이 "플립 / 8" 로 갈라진다.
+ */
+export function fitLines(text: string, width: number, maxLines: number, maxSize: number) {
+  // 띄어쓰기 없이 긴 말은 칸을 넘으므로 토막 낸다
+  const words = text.split(' ').flatMap((word) => word.match(/.{1,16}/gu) ?? []);
+  let size = maxSize;
+  while (size > 24 && (wrap(words, width / size).length > maxLines || words.some((word) => widthOf(word) * size > width))) size -= 2;
+  let lines = wrap(words, width / size);
+  for (let narrow = width - 10; narrow > 0; narrow -= 10) {
+    const next = wrap(words, narrow / size);
+    if (next.length > lines.length || next.some((line) => widthOf(line) * size > narrow)) break;
+    lines = next;
+  }
+  return { size, lines };
+}
+
+/** 정해 둔 줄대로 그리는 글자 */
+export function Lines({ text, width, max, maxLines, style }: { text: string; width: number; max: number; maxLines: number; style?: Style }) {
+  const { size, lines } = fitLines(text, width, maxLines, max);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', width, fontSize: size, lineHeight: 1.24, letterSpacing: -1.5, ...style }}>
+      {lines.map((line, index) => (
+        <div key={index} style={{ display: 'flex', whiteSpace: 'nowrap' }}>{line}</div>
+      ))}
+    </div>
   );
 }
 
@@ -69,7 +124,7 @@ function Lens({ left, top, size }: { left: number; top: number; size: number }) 
 }
 
 /** 기기 하나. `k` 는 크기 배율, x·y 는 가운데 위치 */
-interface Placed {
+export interface Placed {
   device: Device;
   back?: boolean;
   x: number;
@@ -79,18 +134,18 @@ interface Placed {
 }
 
 /** 배율 1 일 때 크기. 회전해도 자리를 넘지 않게 배치할 때 같이 쓴다 */
-function sizeOf({ device, back }: Pick<Placed, 'device' | 'back'>): [number, number] {
+export function sizeOf({ device, back }: Pick<Placed, 'device' | 'back'>): [number, number] {
   if (device === 'fold') return back ? [230, 440] : [400, 440];
   if (device === 'flip') return back ? [236, 250] : [220, 500];
   return [236, 480];
 }
 
-function Phone({ item, palette, plain }: { item: Placed; palette: Palette; plain?: boolean }) {
+export function Phone({ item, palette, plain }: { item: Placed; palette: Pick<Palette, 'screen'>; plain?: boolean }) {
   const { device, back, k } = item;
   const [width, height] = sizeOf(item).map((value) => Math.round(value * k));
   const n = (value: number) => Math.round(value * k);
   const screen = `linear-gradient(160deg, ${palette.screen[0]}, ${palette.screen[1]})`;
-  const logo = (size: number) => !plain && <Mark size={n(size)} box={SITE.color} check="#ffffff" />;
+  const logo = (size: number) => !plain && <Mark size={n(size)} box={SITE.color} check="#ffffff" pad={24} />;
 
   let inside: React.ReactNode;
   if (back && device === 'flip') {
@@ -183,7 +238,7 @@ const POSES = [
 ];
 
 /** 뒤에 놓일 기기와 앞에 놓일 기기 */
-const PAIRS: [Pick<Placed, 'device' | 'back'>, Pick<Placed, 'device' | 'back'>][] = [
+export const PAIRS: [Pick<Placed, 'device' | 'back'>, Pick<Placed, 'device' | 'back'>][] = [
   [{ device: 'bar', back: true }, { device: 'fold' }],
   [{ device: 'bar' }, { device: 'flip', back: true }],
   [{ device: 'bar', back: true }, { device: 'bar' }],
@@ -194,7 +249,7 @@ const PAIRS: [Pick<Placed, 'device' | 'back'>, Pick<Placed, 'device' | 'back'>][
 ];
 
 /** 한 기종만 그릴 때 — 그 기종의 앞뒤 */
-const SAME: Record<Device, (typeof PAIRS)[number]> = {
+export const SAME: Record<Device, (typeof PAIRS)[number]> = {
   bar: [{ device: 'bar', back: true }, { device: 'bar' }],
   flip: [{ device: 'flip' }, { device: 'flip', back: true }],
   fold: [{ device: 'fold' }, { device: 'fold', back: true }],
@@ -278,10 +333,20 @@ export async function renderCover({ title, seed, device, scene }: { title: strin
         <div
           style={{ position: 'absolute', left: textRight ? 530 : 68, top: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', width: plain ? 622 : 602, height: '100%' }}
         >
-          <div style={{ display: 'flex', fontSize: plain ? 74 : 72, lineHeight: 1.22, letterSpacing: -2, wordBreak: 'keep-all', textWrap: 'balance' }}>{heading}</div>
-          {sub && (
-            <div style={{ display: 'flex', marginTop: 26, fontSize: 35, lineHeight: 1.4, letterSpacing: -1, wordBreak: 'keep-all', textWrap: 'balance', opacity: 0.92 }}>
-              {sub}
+          {plain ? (
+            // 2026-12-25 글은 그날 나간 그림 그대로 둔다
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', fontSize: 74, lineHeight: 1.22, letterSpacing: -2, wordBreak: 'keep-all', textWrap: 'balance' }}>{heading}</div>
+              {sub && (
+                <div style={{ display: 'flex', marginTop: 26, fontSize: 35, lineHeight: 1.4, letterSpacing: -1, wordBreak: 'keep-all', textWrap: 'balance', opacity: 0.92 }}>
+                  {sub}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <Lines text={heading} width={602} max={72} maxLines={4} />
+              {sub && <Lines text={sub} width={602} max={35} maxLines={3} style={{ marginTop: 26, opacity: 0.92 }} />}
             </div>
           )}
           {plain ? (

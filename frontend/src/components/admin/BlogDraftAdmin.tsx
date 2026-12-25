@@ -41,6 +41,8 @@ interface QueuedDraft extends QueueItem { skin: number | null; payload: Draft }
 interface QueuePage { items: QueueItem[]; total: number; size: number; page: number }
 
 const BASE = '/admin/blog';
+/** 이날부터 올라간 글에 제목 이미지가 들어 있다 */
+const COVER_FROM = '2026-12-25';
 const STATUS = { pending: '승인 대기', queued: '작성 대기', writing: '입력 중', entered: '편집기 입력 완료' };
 const field = 'block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const button = 'rounded-lg bg-zz-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
@@ -103,6 +105,8 @@ function DraftPreview({ item, notice, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const canEdit = item.status === 'pending' || item.status === 'queued';
+  // 제목 이미지가 생기기 전에 올라간 글에는 없다
+  const hasCover = item.status !== 'entered' || item.createdAt >= COVER_FROM;
   const textOf = (slot: Slot) => texts[slot.key] ?? slot.text;
   const bodyLength = slots.reduce((total, slot) => total + [...textOf(slot).trim()].length, 0);
 
@@ -184,10 +188,16 @@ function DraftPreview({ item, notice, onClose, onSaved }: {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {notice && <p role="status" className="mb-3 rounded-lg bg-zz-50 px-3 py-2 text-sm">{notice}</p>}
           <p className="text-xs text-gray-600">
-            아래 차례 그대로 편집기에 들어갑니다. 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
+            아래 차례 그대로 편집기에 들어갑니다.{hasCover && ' 맨 위 그림은 제목으로 저절로 만들어지고, 제목을 고치면 같이 바뀝니다.'} 표는 작업기가 양식에 맞춰 <strong>그림으로 바꿔</strong> 넣습니다.
             {canEdit ? ' 표의 숫자는 자료에서 온 것이라 고칠 수 없습니다.' : ` ${STATUS[item.status]} 상태라 고칠 수 없습니다.`}
           </p>
           <div className="mt-4 space-y-4">
+            {hasCover && (
+              // 제목을 고치면 그림도 바뀌므로 주소에 제목을 붙여 새로 받게 한다
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="w-full max-w-md rounded-lg border border-gray-200" alt="글 맨 앞에 들어가는 제목 이미지"
+                src={`${BASE}/drafts/${item.id}/cover.png?t=${encodeURIComponent(item.payload.title)}`} />
+            )}
             {slots.map((slot) => (
               <div key={slot.key} className="space-y-3">
                 {editing ? (
@@ -218,7 +228,7 @@ function DraftPreview({ item, notice, onClose, onSaved }: {
             )}
           </div>
           <p className="mt-4 border-t border-gray-200 pt-3 text-xs text-gray-600">
-            본문 {bodyLength.toLocaleString()}자 · 이미지 {slots.filter((slot) => slot.card).length}장. <strong>작성 대기</strong>로 바꾸면 작업기가 적고 발행까지 누릅니다.
+            본문 {bodyLength.toLocaleString()}자 · 이미지 {slots.filter((slot) => slot.card).length + (hasCover ? 1 : 0)}장. <strong>작성 대기</strong>로 바꾸면 작업기가 적고 발행까지 누릅니다.
           </p>
         </div>
       </div>

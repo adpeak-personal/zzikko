@@ -44,7 +44,10 @@ export interface DraftLink {
  *
  * 올라가는 차례는 이렇다 (작업기 `_write_queued_draft`, 화면 `BlogDraftAdmin.layout`):
  *
- *   intro + card → morePrices[] → middle + comparison → details[] → outro → links
+ *   제목 이미지 → intro + card → morePrices[] → middle + comparison → details[] → outro → links
+ *
+ * 제목 이미지는 여기 없다 — 제목·양식·번호로 `/admin/blog/drafts/:id/cover.png` 가 그때 그린다
+ * (프론트 `lib/blog-cover.tsx`).
  *
  * ⚠️ **셋 중 한 곳만 고치지 말 것.** 차례를 바꾸면 세 군데(여기 · 작업기 · 화면)가 같이 움직여야 한다.
  */
