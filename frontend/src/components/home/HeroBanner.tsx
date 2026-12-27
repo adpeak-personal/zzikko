@@ -65,7 +65,7 @@ export function HeroBanner() {
             <Link
               href={slide.href}
               draggable={false}
-              className={`relative block aspect-3/2 overflow-hidden text-white sm:aspect-14/5 ${slide.bg}`}
+              className={`relative block h-50 overflow-hidden text-white ${slide.bg}`}
             >
               <picture>
                 <source media="(min-width: 640px)" srcSet={`/banner/${slide.id}.webp`} />
@@ -75,18 +75,18 @@ export function HeroBanner() {
                   draggable={false}
                   loading={index === 0 ? 'eager' : 'lazy'}
                   fetchPriority={index === 0 ? 'high' : 'auto'}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="absolute inset-0 h-full w-full object-cover object-right"
                 />
               </picture>
 
-              <span className="relative flex h-full flex-col items-start p-5 sm:justify-center sm:px-14">
+              <span className="relative flex h-full flex-col items-start px-5 py-4.5 sm:justify-center sm:px-14 sm:py-0">
                 <span className="text-[13px] font-semibold sm:text-sm">{slide.eyebrow}</span>
-                <span className="mt-1 text-2xl min-[360px]:text-[28px] font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[42px]">
+                <span className="mt-1 text-2xl min-[360px]:text-[28px] font-extrabold leading-tight tracking-tight sm:text-4xl">
                   {slide.title}
                 </span>
-                <span className="mt-1.5 max-w-[9em] break-keep text-[13px] leading-snug sm:mt-2.5 sm:max-w-none sm:text-[15px]">{slide.desc}</span>
+                <span className="mt-1.5 max-w-[9em] break-keep text-[13px] leading-snug sm:mt-1.5 sm:max-w-none sm:text-[15px]">{slide.desc}</span>
                 <span
-                  className={`mt-auto flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[13px] font-bold sm:mt-5 sm:px-4.5 sm:py-2.5 sm:text-sm ${slide.button}`}
+                  className={`mt-auto flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[13px] font-bold sm:mt-3.5 ${slide.button}`}
                 >
                   {slide.cta} <ArrowRight size={15} />
                 </span>
