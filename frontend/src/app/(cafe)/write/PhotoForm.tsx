@@ -7,7 +7,7 @@ import { PhotoUploader, type PhotoItem } from '@/components/photo-uploader';
 import { uploadImage } from '@/lib/upload';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Post } from '@/lib/types';
-import type { Board, BoardGroup } from '@/lib/types';
+import type { Board } from '@/lib/types';
 import { BoardSelect } from './BoardSelect';
 
 /**
@@ -73,27 +73,21 @@ function fromDoc(doc: JSONContent | null | undefined): { photos: PhotoItem[]; te
 }
 
 export function PhotoForm({
-  boardGroups,
   board,
   editing,
 }: {
-  boardGroups: BoardGroup[];
   board: Board;
   /** 넘어오면 수정 모드 — 같은 폼을 쓰고 전송만 PATCH 로 바뀐다 */
   editing?: Post;
 }) {
   const router = useRouter();
   const initial = fromDoc(editing?.contentJson as JSONContent | undefined);
-  const [boardSlug, setBoardSlug] = useState(editing?.boardSlug ?? board.slug);
   const [category, setCategory] = useState(editing?.category ?? '');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [photos, setPhotos] = useState<PhotoItem[]>(initial.photos);
   const [text, setText] = useState(initial.text);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-
-  const allBoards = boardGroups.flatMap((group) => group.boards);
-  const currentBoard = allBoards.find((b) => b.slug === boardSlug) ?? board;
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -113,7 +107,7 @@ export function PhotoForm({
         : await apiFetch<Post>('/posts', {
             method: 'POST',
             body: JSON.stringify({
-              boardSlug,
+              boardSlug: board.slug,
               title: title.trim(),
               category: category || undefined,
               contentJson: doc,
@@ -132,18 +126,7 @@ export function PhotoForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-      <BoardSelect
-        boardGroups={boardGroups}
-        boardSlug={boardSlug}
-        category={category}
-        categories={currentBoard.categories}
-        onBoardChange={(slug) => {
-          setBoardSlug(slug);
-          setCategory('');
-        }}
-        onCategoryChange={setCategory}
-        lockBoard={Boolean(editing)}
-      />
+      <BoardSelect board={board} category={category} onCategoryChange={setCategory} />
 
       <input
         value={title}

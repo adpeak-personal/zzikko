@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { ArrowRight, Flame, Megaphone, Newspaper, Scale, ShoppingBag, Tags } from 'lucide-react';
 import { apiGetPublic } from '@/lib/api.server';
 import { getBoards, getDeals, getPopular, getPosts, getShops } from '@/lib/data';
-import type { MvnoPlan, NewsArticle, PhoneSpec } from '@/lib/types';
+import type { NewsArticle, PhoneSpec } from '@/lib/types';
 import { CarrierTag, Card, SectionHeader, Tag, Thumb } from '@/components/ui';
-import { UsimHero } from '@/components/home/UsimHero';
+import { HeroBanner } from '@/components/home/HeroBanner';
 import { formatPrice, formatRelative, thumbTone } from '@/lib/utils';
 
 /**
@@ -38,7 +38,7 @@ const HOME_BOARDS = ['qna', 'review', 'internet', 'free'];
 const PAIR_ORDER: Pair['reason'][] = ['타사 경쟁', '세대 비교', '등급 비교'];
 
 export default async function HomePage() {
-  const [boards, notices, deals, popular, market, shops, news, plans, pairs] = await Promise.all([
+  const [boards, notices, deals, popular, market, shops, news, pairs] = await Promise.all([
     getBoards(),
     getPosts({ size: 1 }).then((result) => result.notices),
     getDeals(5),
@@ -47,7 +47,6 @@ export default async function HomePage() {
     getShops(),
     // 로그인과 무관한 공개 목록이라 쿠키를 읽지 않는다
     apiGetPublic<{ items: NewsArticle[] }>('/news').then((result) => result?.items.slice(0, 6) ?? []),
-    apiGetPublic<{ items: MvnoPlan[] }>('/plans').then((result) => result?.items ?? []),
     apiGetPublic<{ items: Pair[] }>('/compare').then((result) => result?.items ?? []),
   ]);
 
@@ -67,8 +66,8 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-5">
-      {/* 유심 배너 — 홈에서 제일 위 */}
-      <UsimHero plans={plans} />
+      {/* 초특가 유심 · 휴대폰 성지 배너 — 홈에서 제일 위 */}
+      <HeroBanner />
 
       {/* 공지 */}
       {notices.length > 0 && (

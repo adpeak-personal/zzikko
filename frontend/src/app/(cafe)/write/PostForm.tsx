@@ -7,7 +7,7 @@ import { RichEditor } from '@/components/editor';
 import { uploadImage } from '@/lib/upload';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Post } from '@/lib/types';
-import type { Board, BoardGroup } from '@/lib/types';
+import type { Board } from '@/lib/types';
 import { BoardSelect } from './BoardSelect';
 import { DraftBanner } from './DraftBanner';
 import { clearDraft, sinceLabel, useAutoDraft, usePendingDraft } from './useDraft';
@@ -28,19 +28,16 @@ interface Draft {
  * `editing` 을 넘기면 수정 모드가 된다 — 화면은 같고 전송만 PATCH 로 바뀐다.
  */
 export function PostForm({
-  boardGroups,
   board,
   editing,
   canPostNotice = false,
 }: {
-  boardGroups: BoardGroup[];
   board: Board;
   editing?: Post;
   /** 운영진만 공지로 올릴 수 있다. 서버도 등급을 다시 확인한다 */
   canPostNotice?: boolean;
 }) {
   const router = useRouter();
-  const [boardSlug, setBoardSlug] = useState(editing?.boardSlug ?? board.slug);
   const [category, setCategory] = useState(editing?.category ?? '');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [content, setContent] = useState<{ doc: JSONContent; empty: boolean }>(() => {
@@ -53,7 +50,7 @@ export function PostForm({
   const [sending, setSending] = useState(false);
 
   // 수정과 새 글의 임시저장은 서로 다른 칸에 담는다
-  const draftKey = editing ? `post:edit:${editing.id}` : `post:new:${boardSlug}`;
+  const draftKey = editing ? `post:edit:${editing.id}` : `post:new:${board.slug}`;
   const { pending, decided, settle } = usePendingDraft<Draft>(draftKey);
   // 에디터에 내용을 넣으려면 다시 그려야 한다 (defaultValue 는 처음 한 번만 읽힌다)
   const [editorKey, setEditorKey] = useState(0);
@@ -85,9 +82,6 @@ export function PostForm({
     saveNow();
   };
 
-  const allBoards = boardGroups.flatMap((group) => group.boards);
-  const currentBoard = allBoards.find((b) => b.slug === boardSlug) ?? board;
-
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -110,7 +104,7 @@ export function PostForm({
         : await apiFetch<Post>('/posts', {
             method: 'POST',
             body: JSON.stringify({
-              boardSlug,
+              boardSlug: board.slug,
               title: title.trim(),
               category: category || undefined,
               isNotice: canPostNotice && isNotice ? true : undefined,
@@ -135,18 +129,7 @@ export function PostForm({
     <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
       {pending && <DraftBanner savedAt={pending.savedAt} onRestore={restore} onDiscard={discard} />}
 
-      <BoardSelect
-        boardGroups={boardGroups}
-        boardSlug={boardSlug}
-        category={category}
-        categories={currentBoard.categories}
-        onBoardChange={(slug) => {
-          setBoardSlug(slug);
-          setCategory(''); // 게시판이 바뀌면 말머리도 초기화
-        }}
-        onCategoryChange={setCategory}
-        lockBoard={Boolean(editing)}
-      />
+      <BoardSelect board={board} category={category} onCategoryChange={setCategory} />
 
       <input
         name="title"

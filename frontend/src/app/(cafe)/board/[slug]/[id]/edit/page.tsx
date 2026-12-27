@@ -26,9 +26,9 @@ export default async function EditPostPage({ params }: { params: Promise<{ slug:
       <PageTitle title="글 수정" desc={`${board.name} 게시판`} />
       {/* 작성 때와 같은 폼을 쓴다 — 작성 방식은 글이 속한 게시판 설정을 따른다 */}
       {board.writeMode === 'photo' ? (
-        <PhotoForm boardGroups={boardGroups} board={board} editing={post} />
+        <PhotoForm board={board} editing={post} />
       ) : (
-        <PostForm boardGroups={boardGroups} board={board} editing={post} />
+        <PostForm board={board} editing={post} />
       )}
     </div>
   );

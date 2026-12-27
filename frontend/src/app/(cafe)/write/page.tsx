@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getBoardGroups, getCurrentUser, getMyShop } from '@/lib/data';
 import { PageTitle } from '@/components/ui';
+import { BoardPicker } from './BoardPicker';
 import { PostForm } from './PostForm';
 import { PhotoForm } from './PhotoForm';
 import { SimpleForm } from './SimpleForm';
@@ -17,8 +18,12 @@ const DESC: Record<string, string> = {
 };
 
 export default async function WritePage({ searchParams }: { searchParams: Promise<{ board?: string }> }) {
+  const { board: boardSlug } = await searchParams;
+
   const me = await getCurrentUser();
-  if (!me) redirect('/login?next=/write');
+  // 게시판은 작성 화면에서 못 바꾸므로, 로그인하고 돌아올 때 고른 게시판을 잃으면 안 된다
+  const here = boardSlug ? `/write?board=${encodeURIComponent(boardSlug)}` : '/write';
+  if (!me) redirect(`/login?next=${encodeURIComponent(here)}`);
 
   // 다 쓰고 나서 막히면 쓴 글을 잃는다 — 들어올 때 알려 준다
   if (me.suspendedUntil) {
@@ -34,7 +39,6 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const { board: boardSlug = 'qna' } = await searchParams;
   const boardGroups = await getBoardGroups();
 
   // 판매자 시세 글 아래에 붙을 링크를 안내하려고 받아 둔다. 판매자가 아니면 null 이다
@@ -57,8 +61,19 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
     .filter((group) => group.boards.length > 0);
 
   const writable = writableGroups.flatMap((group) => group.boards);
-  const board = writable.find((item) => item.slug === boardSlug) ?? writable[0];
-  if (!board) notFound();
+  if (writable.length === 0) notFound();
+
+  // 게시판을 안 정했거나 여기 쓸 수 없는 게시판이면 먼저 고르게 한다 —
+  // 아무 게시판이나 골라 주면 엉뚱한 곳에 쓰고도 바꿀 수가 없다
+  const board = writable.find((item) => item.slug === boardSlug);
+  if (!board) {
+    return (
+      <div>
+        <PageTitle title="글쓰기" desc="어느 게시판에 쓸지 골라 주세요." />
+        <BoardPicker boardGroups={writableGroups} />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -68,13 +83,13 @@ export default async function WritePage({ searchParams }: { searchParams: Promis
       />
       {/* 게시판 설정(writeMode)에 따라 작성 화면이 갈린다 — 저장 형식은 같다 */}
       {board.writeMode === 'photo' ? (
-        <PhotoForm boardGroups={writableGroups} board={board} />
+        <PhotoForm board={board} />
       ) : board.writeMode === 'simple' ? (
-        <SimpleForm boardGroups={writableGroups} board={board} shop={shop} />
+        <SimpleForm board={board} shop={shop} />
       ) : board.writeMode === 'qna' ? (
-        <QnaForm boardGroups={writableGroups} board={board} />
+        <QnaForm board={board} />
       ) : (
-        <PostForm boardGroups={writableGroups} board={board} canPostNotice={me.role === '운영진'} />
+        <PostForm board={board} canPostNotice={me.role === '운영진'} />
       )}
     </div>
   );

@@ -8,7 +8,7 @@ import { PhotoUploader, type PhotoItem } from '@/components/photo-uploader';
 import { SimpleEditor } from '@/components/simple-editor';
 import { uploadImage } from '@/lib/upload';
 import { ApiError, apiFetch } from '@/lib/api';
-import type { Board, BoardGroup, Post, Shop } from '@/lib/types';
+import type { Board, Post, Shop } from '@/lib/types';
 import { BoardSelect } from './BoardSelect';
 
 /**
@@ -75,12 +75,10 @@ function fromDoc(doc: JSONContent | null | undefined): { photos: PhotoItem[]; bo
 }
 
 export function SimpleForm({
-  boardGroups,
   board,
   shop,
   editing,
 }: {
-  boardGroups: BoardGroup[];
   board: Board;
   /** 글쓴이의 매장 — 글 아래 붙을 링크를 안내하는 데만 쓴다 */
   shop: Shop | null;
@@ -88,7 +86,6 @@ export function SimpleForm({
 }) {
   const router = useRouter();
   const initial = fromDoc(editing?.contentJson as JSONContent | undefined);
-  const [boardSlug, setBoardSlug] = useState(editing?.boardSlug ?? board.slug);
   const [category, setCategory] = useState(editing?.category ?? '');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [photos, setPhotos] = useState<PhotoItem[]>(initial.photos);
@@ -96,9 +93,6 @@ export function SimpleForm({
   const [bodyEmpty, setBodyEmpty] = useState(initial.body.content?.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-
-  const allBoards = boardGroups.flatMap((group) => group.boards);
-  const currentBoard = allBoards.find((b) => b.slug === boardSlug) ?? board;
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -118,7 +112,7 @@ export function SimpleForm({
         : await apiFetch<Post>('/posts', {
             method: 'POST',
             body: JSON.stringify({
-              boardSlug,
+              boardSlug: board.slug,
               title: title.trim(),
               category: category || undefined,
               contentJson: doc,
@@ -137,18 +131,7 @@ export function SimpleForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-      <BoardSelect
-        boardGroups={boardGroups}
-        boardSlug={boardSlug}
-        category={category}
-        categories={currentBoard.categories}
-        onBoardChange={(slug) => {
-          setBoardSlug(slug);
-          setCategory('');
-        }}
-        onCategoryChange={setCategory}
-        lockBoard={Boolean(editing)}
-      />
+      <BoardSelect board={board} category={category} onCategoryChange={setCategory} />
 
       <input
         value={title}

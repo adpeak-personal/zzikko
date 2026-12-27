@@ -117,7 +117,7 @@ export default async function BoardPage({ params, searchParams }: Params) {
         </div>
         {canWrite && (
           <Link
-            href={`/write?board=${slug === 'all' ? 'free' : slug}`}
+            href={slug === 'all' ? '/write' : `/write?board=${slug}`}
             className="flex items-center gap-1 rounded-lg bg-zz-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-zz-700"
           >
             <PenSquare size={15} /> 글쓰기
