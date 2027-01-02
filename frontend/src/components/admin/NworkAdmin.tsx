@@ -34,16 +34,17 @@ const hrefFor = (filters: NworkFilters, page = 1) => BASE + query({ ...filters, 
 /** 'YYYY-MM-DD HH:MM:SS' → 'YY.MM.DD HH:MM' */
 const shortDate = (value: string | null) => (value ? `${value.slice(2, 4)}.${value.slice(5, 7)}.${value.slice(8, 10)} ${value.slice(11, 16)}` : '-');
 
+const roleTone = (role: string) =>
+  role === '블로그'
+    ? 'bg-zz-50 text-zz-700'
+    : role === '블로그준비'
+      ? 'bg-amber-50 text-amber-800'
+      : role === '밴드'
+        ? 'bg-sky-50 text-sky-700'
+        : 'bg-gray-100 text-gray-500';
+
 function RoleBadge({ role }: { role: string }) {
-  const tone =
-    role === '블로그'
-      ? 'bg-zz-50 text-zz-700'
-      : role === '블로그준비'
-        ? 'bg-amber-50 text-amber-800'
-        : role === '밴드'
-          ? 'bg-sky-50 text-sky-700'
-          : 'bg-gray-100 text-gray-500';
-  return <span className={cn('whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium', tone)}>{role}</span>;
+  return <span className={cn('whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium', roleTone(role))}>{role}</span>;
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -814,12 +815,15 @@ function AccountRow({
     }
   };
 
-  /** 상태를 바로 바꾼다. 여러 개 바꾸는 길(bulk)을 하나짜리로 쓴다 */
-  const onUsable = async (usable: boolean) => {
+  /** 용도 · 상태를 바로 바꾼다. 여러 개 바꾸는 길(bulk)을 하나짜리로 쓴다 */
+  const change = async (patch: { role?: string; usable?: boolean }) => {
     setSaving(true);
     try {
-      await apiFetch(`${BASE}/bulk`, { method: 'POST', body: JSON.stringify({ ids: [account.id], usable }) });
+      await apiFetch(`${BASE}/bulk`, { method: 'POST', body: JSON.stringify({ ids: [account.id], ...patch }) });
       onSaved();
+    } catch (err) {
+      // 칸은 원래 값으로 돌아간다. 말없이 돌아가면 바뀐 줄 안다
+      window.alert(message(err, '바꾸지 못했습니다.'));
     } finally {
       setSaving(false);
     }
@@ -863,14 +867,31 @@ function AccountRow({
           />
         </td>
         <td className="px-2 py-2">
-          <RoleBadge role={account.role} />
+          <select
+            value={account.role}
+            disabled={saving}
+            onChange={(event) => void change({ role: event.target.value })}
+            aria-label={`${account.loginId} 용도`}
+            className={cn(
+              'rounded border border-transparent py-0.5 pl-1 pr-5 text-xs outline-none hover:border-gray-200 focus:border-zz-400 disabled:opacity-50',
+              roleTone(account.role),
+            )}
+          >
+            {/* 목록에 없는 값(빈칸 등)이면 첫 용도로 잘못 보이지 않게 그 값도 넣는다 */}
+            {!roles.includes(account.role) && <option value={account.role}>{account.role || '없음'}</option>}
+            {roles.map((role) => (
+              <option key={role} value={role}>
+                {role}
+              </option>
+            ))}
+          </select>
         </td>
         <td className="whitespace-nowrap px-2 py-2 text-xs">
           {/* 수정 화면을 열지 않고 여기서 바로 바꾼다. 가장 자주 건드리는 값이다 */}
           <select
             value={account.usable ? '1' : '0'}
             disabled={saving}
-            onChange={(event) => void onUsable(event.target.value === '1')}
+            onChange={(event) => void change({ usable: event.target.value === '1' })}
             aria-label={`${account.loginId} 상태`}
             className={cn(
               'rounded border border-transparent bg-transparent py-0.5 pl-1 pr-5 text-xs outline-none hover:border-gray-200 focus:border-zz-400 disabled:opacity-50',
@@ -880,7 +901,6 @@ function AccountRow({
             <option value="1">사용 가능</option>
             <option value="0">사용 불가</option>
           </select>
-          {account.working && <span className="ml-1 rounded bg-violet-50 px-1 text-[10px] text-violet-700">작업 중</span>}
         </td>
         <td className="whitespace-nowrap px-2 py-2 text-xs text-gray-500" title={`로그인 확인 ${shortDate(account.lastLoginCheckAt)}`}>
           {shortDate(account.lastWorkAt)}
