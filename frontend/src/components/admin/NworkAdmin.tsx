@@ -1,8 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, Eye, EyeOff, ListPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Ban, Check, ChevronDown, CircleCheck, Copy, Eye, EyeOff, ListPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { ApiError, apiFetch, query } from '@/lib/api';
 import { Pagination } from '@/components/board/Pagination';
 import { cn, formatNumber } from '@/lib/utils';
@@ -16,14 +16,24 @@ export interface NworkFilters {
   role: string;
   /** 용도가 비어 있는 것만 ('1' 이면 켠 것) */
   noRole: string;
-  usable: '' | '1' | '0';
-  working: '' | '1' | '0';
+  /** 사용 가능('1') · 사용 불가('0') 탭. 둘을 섞어 보는 화면은 두지 않는다 */
+  usable: '1' | '0';
 }
 
 const BASE = '/admin/nwork';
 
-/** 지금 쓰는 용도 — 목록에 없는 값도 직접 입력할 수 있다 */
-const KNOWN_ROLES = ['미사용', '블로그준비', '블로그', '밴드'];
+/** 아직 정하지 않은 용도로 DB 에 적혀 있는 값 */
+const NO_ROLE = '미사용';
+
+/** 고를 수 있는 용도. DB 에 이미 있는 다른 값(블로그준비 등)은 그 뒤에 붙는다 */
+const KNOWN_ROLES = ['블로그', '밴드', '카페', NO_ROLE];
+
+/**
+ * 화면에 보일 용도 이름.
+ * '미사용' 은 '사용 가능/불가' 와 헷갈려서 '미정' 으로 보여 준다. 저장된 값은 외부 프로그램이
+ * 볼 수 있어 그대로 둔다.
+ */
+const roleLabel = (role: string) => (role === NO_ROLE || !role.trim() ? '미정' : role);
 
 const message = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -42,8 +52,10 @@ function RoleBadge({ role }: { role: string }) {
         ? 'bg-amber-50 text-amber-800'
         : role === '밴드'
           ? 'bg-sky-50 text-sky-700'
-          : 'bg-gray-100 text-gray-500';
-  return <span className={cn('whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium', tone)}>{role}</span>;
+          : role === '카페'
+            ? 'bg-emerald-50 text-emerald-700'
+            : 'bg-gray-100 text-gray-500';
+  return <span className={cn('whitespace-nowrap rounded px-2 py-1 text-xs font-medium', tone)}>{roleLabel(role)}</span>;
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -97,18 +109,27 @@ function PasswordCell({ id }: { id: number }) {
   );
 }
 
-function RoleInput({ value, onChange, roles }: { value: string; onChange: (role: string) => void; roles: string[] }) {
-  // 한 화면에 여러 개가 뜨므로 datalist id 가 겹치지 않게
-  const listId = useId();
+function RoleSelect({
+  value,
+  onChange,
+  roles,
+  placeholder,
+}: {
+  value: string;
+  onChange: (role: string) => void;
+  roles: string[];
+  /** 아무것도 안 고른 상태를 둘 때의 문구 */
+  placeholder?: string;
+}) {
   return (
-    <>
-      <input value={value} onChange={(e) => onChange(e.target.value)} list={listId} maxLength={20} className={inputClass} />
-      <datalist id={listId}>
-        {roles.map((role) => (
-          <option key={role} value={role} />
-        ))}
-      </datalist>
-    </>
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="용도" className={inputClass}>
+      {placeholder && <option value="">{placeholder}</option>}
+      {roles.map((role) => (
+        <option key={role} value={role}>
+          {roleLabel(role)}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -128,7 +149,7 @@ const emptyDraft = (): Draft => ({
   memo2: '',
   memo3: '',
   usable: true,
-  role: '미사용',
+  role: NO_ROLE,
   working: false,
   profile: '',
 });
@@ -159,7 +180,7 @@ function AccountForm({
     setError(null);
     // 수정할 때 비밀번호 칸이 비어 있으면 보내지 않는다 — 기존 비밀번호 유지
     const { id, password, ...rest } = form;
-    const body = { ...rest, loginId: rest.loginId.trim(), role: rest.role.trim() || '미사용', ...(password ? { password } : {}) };
+    const body = { ...rest, loginId: rest.loginId.trim(), role: rest.role.trim() || NO_ROLE, ...(password ? { password } : {}) };
     try {
       await apiFetch(isNew ? BASE : `${BASE}/${id}`, { method: isNew ? 'POST' : 'PATCH', body: JSON.stringify(body) });
       onDone();
@@ -189,19 +210,20 @@ function AccountForm({
         <label className="block text-xs font-medium text-gray-600">
           용도
           <div className="mt-1">
-            <RoleInput value={form.role} onChange={(role) => set('role', role)} roles={roles} />
+            <RoleSelect value={form.role} onChange={(role) => set('role', role)} roles={roles} />
           </div>
         </label>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {(['memo1', 'memo2', 'memo3'] as const).map((key, i) => (
-          <label key={key} className="block text-xs font-medium text-gray-600">
-            메모{i + 1}
-            <span className="font-normal text-gray-400">{i === 0 ? ' — 이름 · 생년 등' : i === 1 ? ' — 최근 작업 기록' : ''}</span>
-            <input value={form[key]} onChange={(e) => set(key, e.target.value)} maxLength={255} className={cn(inputClass, 'mt-1')} />
-          </label>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs font-medium text-gray-600">
+          계정 정보 <span className="font-normal text-gray-400">— 이름 · 생년 등</span>
+          <input value={form.memo1} onChange={(e) => set('memo1', e.target.value)} maxLength={255} className={cn(inputClass, 'mt-1')} />
+        </label>
+        <label className="block text-xs font-medium text-gray-600">
+          메모 <span className="font-normal text-gray-400">— 특이사항만</span>
+          <input value={form.memo2} onChange={(e) => set('memo2', e.target.value)} maxLength={255} className={cn(inputClass, 'mt-1')} />
+        </label>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -258,7 +280,7 @@ function AccountForm({
 
 function ImportForm({ roles, onDone }: { roles: string[]; onDone: () => void }) {
   const [text, setText] = useState('');
-  const [role, setRole] = useState('미사용');
+  const [role, setRole] = useState(NO_ROLE);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -271,7 +293,7 @@ function ImportForm({ roles, onDone }: { roles: string[]; onDone: () => void }) 
     try {
       const res = await apiFetch<{ added: number; skipped: string[] }>(`${BASE}/import`, {
         method: 'POST',
-        body: JSON.stringify({ text, role: role.trim() || '미사용' }),
+        body: JSON.stringify({ text, role: role.trim() || NO_ROLE }),
       });
       setResult(
         `${res.added}개 추가` +
@@ -302,7 +324,7 @@ function ImportForm({ roles, onDone }: { roles: string[]; onDone: () => void }) 
         <label className="block w-48 text-xs font-medium text-gray-600">
           새 계정의 용도
           <div className="mt-1">
-            <RoleInput value={role} onChange={setRole} roles={roles} />
+            <RoleSelect value={role} onChange={setRole} roles={roles} />
           </div>
         </label>
         <span className="pb-2 text-xs text-gray-400">{lines}줄</span>
@@ -322,12 +344,25 @@ function ImportForm({ roles, onDone }: { roles: string[]; onDone: () => void }) 
 
 /* ── 선택한 계정 한꺼번에 바꾸기 ─────────────────── */
 
-function BulkBar({ ids, roles, onDone, onClear }: { ids: number[]; roles: string[]; onDone: () => void; onClear: () => void }) {
+function BulkBar({
+  ids,
+  roles,
+  usable,
+  onDone,
+  onClear,
+}: {
+  ids: number[];
+  roles: string[];
+  /** 지금 보고 있는 탭 — 반대쪽으로 옮기는 버튼만 보여 준다 */
+  usable: boolean;
+  onDone: () => void;
+  onClear: () => void;
+}) {
   const [role, setRole] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const apply = async (patch: { role?: string; usable?: boolean; working?: boolean }) => {
+  const apply = async (patch: { role?: string; usable?: boolean }) => {
     setSaving(true);
     setError(null);
     try {
@@ -348,20 +383,14 @@ function BulkBar({ ids, roles, onDone, onClear }: { ids: number[]; roles: string
       <span className="text-sm font-semibold text-zz-700">{ids.length}개 선택</span>
       <div className="flex items-center gap-1">
         <div className="w-32">
-          <RoleInput value={role} onChange={setRole} roles={roles} />
+          <RoleSelect value={role} onChange={setRole} roles={roles} placeholder="용도 고르기" />
         </div>
         <button type="button" disabled={saving || !role.trim()} onClick={() => apply({ role: role.trim() })} className={chip}>
           용도 바꾸기
         </button>
       </div>
-      <button type="button" disabled={saving} onClick={() => apply({ usable: true })} className={chip}>
-        사용 가능
-      </button>
-      <button type="button" disabled={saving} onClick={() => apply({ usable: false })} className={chip}>
-        사용 불가
-      </button>
-      <button type="button" disabled={saving} onClick={() => apply({ working: false })} className={chip}>
-        작업 중 해제
+      <button type="button" disabled={saving} onClick={() => apply({ usable: !usable })} className={chip}>
+        {usable ? '사용 불가로 옮기기' : '사용 가능으로 옮기기'}
       </button>
       <button type="button" onClick={onClear} className="ml-auto text-xs text-gray-500 hover:underline">
         선택 해제
@@ -386,7 +415,7 @@ export function NworkAdmin({
   const { items, total, page, size, summary } = data;
   const [search, setSearch] = useState(filters.q);
   const [panel, setPanel] = useState<'new' | 'import' | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -395,12 +424,13 @@ export function NworkAdmin({
 
   const go = (next: Partial<NworkFilters>) => {
     setSelected([]);
+    setOpenId(null);
     router.push(hrefFor({ ...filters, ...next }));
   };
 
   const refresh = () => {
     setPanel(null);
-    setEditingId(null);
+    setOpenId(null);
     setSelected([]);
     router.refresh();
   };
@@ -420,31 +450,38 @@ export function NworkAdmin({
   const toggleAll = () => setSelected(allOnPage ? [] : items.map((item) => item.id));
   const toggleOne = (id: number) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const statChip = (label: string, count: number, active: boolean, next: Partial<NworkFilters>) => (
-    <button
-      key={label}
-      type="button"
-      onClick={() => go(next)}
-      className={cn(
-        'rounded-lg border px-3 py-2 text-left transition',
-        active ? 'border-zz-300 bg-zz-50' : 'border-gray-200 bg-white hover:bg-gray-50',
-      )}
-    >
-      <span className="block text-[11px] text-gray-500">{label}</span>
-      <span className="text-base font-bold text-gray-900">{formatNumber(count)}</span>
-    </button>
-  );
+  const usable = filters.usable === '1';
 
-  const noFilter = !filters.q && !filters.exclude && !filters.role && !filters.noRole && !filters.usable && !filters.working;
+  const tab = (value: '1' | '0', label: string, count: number) => {
+    const active = filters.usable === value;
+    const Icon = value === '1' ? CircleCheck : Ban;
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={() => go({ usable: value })}
+        className={cn(
+          'flex flex-1 items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 transition',
+          !active && 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50',
+          active && value === '1' && 'border-emerald-500 bg-emerald-50 text-emerald-800',
+          active && value === '0' && 'border-red-400 bg-red-50 text-red-700',
+        )}
+      >
+        <Icon size={18} className="shrink-0" />
+        <span className="font-bold">{label}</span>
+        <span className="text-lg font-extrabold tabular-nums">{formatNumber(count)}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-4">
-      {/* 요약 — 누르면 그 조건으로 거른다 */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(120px,1fr))]">
-        {/* 상태만 칩으로 둔다. 용도·작업중은 검색칸 옆 select 에서 고르고, 둘은 교집합으로 걸린다 */}
-        {statChip('전체', summary.total, noFilter, { q: '', exclude: '', role: '', noRole: '', usable: '', working: '' })}
-        {statChip('사용 가능', summary.usable, filters.usable === '1', { usable: filters.usable === '1' ? '' : '1' })}
-        {statChip('사용 불가', summary.total - summary.usable, filters.usable === '0', { usable: filters.usable === '0' ? '' : '0' })}
+      {/* 사용 가능과 사용 불가를 섞지 않는다. 개수는 검색어 안에서 센 것이라,
+          찾는 아이디가 반대쪽 탭에 있으면 그쪽 숫자로 보인다 */}
+      <div role="tablist" aria-label="계정 상태" className="flex gap-2">
+        {tab('1', '사용 가능', summary.usable)}
+        {tab('0', '사용 불가', summary.total - summary.usable)}
       </div>
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
@@ -462,7 +499,7 @@ export function NworkAdmin({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="아이디 · 메모 검색"
+                placeholder="아이디 · 이름 · 메모 검색"
                 className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm outline-none focus:border-zz-400"
               />
             </div>
@@ -499,8 +536,6 @@ export function NworkAdmin({
               </button>
             )}
 
-            {/* 용도와 '작업 중' 을 한 칸에 모았다. 위의 사용 가능/불가 와 **교집합**으로 걸린다.
-                값 앞에 무엇으로 거를지를 붙여 둔다 (role: / working) — 둘은 다른 칸이라서 */}
             {/* 개수는 **지금 고른 상태(사용 가능/불가)와 검색어 안에서** 센 것이다.
                 그래야 고르기 전에 몇 개가 나올지 알 수 있다 */}
             <select
@@ -520,11 +555,11 @@ export function NworkAdmin({
                 const found = summary.roles.find((r) => r.role === role);
                 return (
                   <option key={role} value={`role:${role}`}>
-                    {role} ({formatNumber(found?.count ?? 0)})
+                    {roleLabel(role)} ({formatNumber(found?.count ?? 0)})
                   </option>
                 );
               })}
-              <option value="none">용도 없음 ({formatNumber(summary.noRole)})</option>
+              {summary.noRole > 0 && <option value="none">용도 빈칸 ({formatNumber(summary.noRole)})</option>}
             </select>
           </form>
           <span className="text-sm text-gray-500">
@@ -551,28 +586,25 @@ export function NworkAdmin({
 
         {panel === 'new' && <AccountForm draft={emptyDraft()} roles={roles} profiles={profiles} onDone={refresh} />}
         {panel === 'import' && <ImportForm roles={roles} onDone={() => router.refresh()} />}
-        {selected.length > 0 && <BulkBar ids={selected} roles={roles} onDone={refresh} onClear={() => setSelected([])} />}
+        {selected.length > 0 && <BulkBar ids={selected} roles={roles} usable={usable} onDone={refresh} onClear={() => setSelected([])} />}
         {error && <p className="border-b border-gray-100 bg-red-50 px-5 py-2 text-xs text-red-600">{error}</p>}
 
         {items.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-gray-400">조건에 맞는 계정이 없습니다.</p>
+          <p className="px-5 py-12 text-center text-sm text-gray-400">
+            {usable ? '사용 가능' : '사용 불가'}에는 조건에 맞는 계정이 없습니다.
+          </p>
         ) : (
-          // 표가 넓어서 모바일에서는 이 상자 안에서만 가로로 밀린다 (페이지 전체는 안 밀리게)
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-sm">
+            <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 text-left text-[11px] font-semibold text-gray-500">
                   <th className="w-10 px-4 py-2">
                     <input type="checkbox" checked={allOnPage} onChange={toggleAll} aria-label="이 페이지 전체 선택" className="accent-zz-600" />
                   </th>
-                  <th className="px-2 py-2">번호</th>
                   <th className="px-2 py-2">아이디</th>
-                  <th className="px-2 py-2">비밀번호</th>
-                  <th className="px-2 py-2">메모1</th>
-                  <th className="px-2 py-2">메모2</th>
                   <th className="px-2 py-2">용도</th>
-                  <th className="px-2 py-2">상태</th>
-                  <th className="px-2 py-2">최근 작업</th>
+                  <th className="hidden px-2 py-2 sm:table-cell">최근 작업</th>
+                  <th className="hidden w-2/5 px-2 py-2 md:table-cell">메모</th>
                   <th className="px-2 py-2" />
                 </tr>
               </thead>
@@ -584,9 +616,9 @@ export function NworkAdmin({
                     roles={roles}
                     profiles={profiles}
                     selected={selected.includes(account.id)}
-                    editing={editingId === account.id}
+                    open={openId === account.id}
                     onSelect={() => toggleOne(account.id)}
-                    onEdit={() => setEditingId(editingId === account.id ? null : account.id)}
+                    onToggle={() => setOpenId(openId === account.id ? null : account.id)}
                     onDelete={() => remove(account)}
                     onSaved={refresh}
                   />
@@ -607,9 +639,9 @@ function AccountRow({
   roles,
   profiles,
   selected,
-  editing,
+  open,
   onSelect,
-  onEdit,
+  onToggle,
   onDelete,
   onSaved,
 }: {
@@ -617,135 +649,140 @@ function AccountRow({
   roles: string[];
   profiles: BlogProfile[];
   selected: boolean;
-  editing: boolean;
+  /** 비밀번호·계정 정보는 펼쳤을 때만 보인다 */
+  open: boolean;
   onSelect: () => void;
-  onEdit: () => void;
+  onToggle: () => void;
   onDelete: () => void;
   onSaved: () => void;
 }) {
   const [saving, setSaving] = useState(false);
-  // 메모2 는 이 칸에서 바로 고친다. 밖에서 목록이 새로 오면 그 값을 따라간다
-  const [memo2, setMemo2] = useState(account.memo2);
-  const [lastMemo2, setLastMemo2] = useState(account.memo2);
-  if (lastMemo2 !== account.memo2) {
-    setLastMemo2(account.memo2);
-    setMemo2(account.memo2);
-  }
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const saveMemo2 = async () => {
-    if (memo2 === account.memo2) return;
+  /** 반대쪽 탭으로 옮긴다. 여러 개 바꾸는 길(bulk)을 하나짜리로 쓴다 */
+  const move = async () => {
     setSaving(true);
+    setError(null);
     try {
-      await apiFetch(`${BASE}/${account.id}/memo2`, { method: 'PATCH', body: JSON.stringify({ value: memo2 }) });
+      await apiFetch(`${BASE}/bulk`, { method: 'POST', body: JSON.stringify({ ids: [account.id], usable: !account.usable }) });
       onSaved();
-    } catch {
-      // 저장이 안 됐으면 적던 것을 되돌린다 — 저장된 줄 알면 안 된다
-      setMemo2(account.memo2);
+    } catch (err) {
+      setError(message(err, '바꾸지 못했습니다.'));
     } finally {
       setSaving(false);
     }
   };
 
-  /** 상태를 바로 바꾼다. 여러 개 바꾸는 길(bulk)을 하나짜리로 쓴다 */
-  const onUsable = async (usable: boolean) => {
-    setSaving(true);
-    try {
-      await apiFetch(`${BASE}/bulk`, { method: 'POST', body: JSON.stringify({ ids: [account.id], usable }) });
-      onSaved();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const actionClass =
+    'flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 
   return (
     <>
-      <tr className={cn('border-b border-gray-100 align-middle', selected && 'bg-zz-50/40', !account.usable && 'text-gray-400')}>
-        <td className="px-4 py-2">
+      <tr className={cn('border-b border-gray-100 align-middle', selected && 'bg-zz-50/40', open && 'bg-gray-50')}>
+        <td className="px-4 py-2.5">
           <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`${account.loginId} 선택`} className="accent-zz-600" />
         </td>
-        <td className="px-2 py-2 text-xs text-gray-400">{account.id}</td>
-        <td className="px-2 py-2">
+        <td className="px-2 py-2.5">
           <span className="flex items-center gap-0.5">
-            <span className="font-mono text-xs font-semibold text-gray-800">{account.loginId}</span>
+            <span className={cn('break-all font-mono text-sm font-semibold', account.usable ? 'text-gray-900' : 'text-gray-500')}>
+              {account.loginId}
+            </span>
             <CopyButton text={account.loginId} label="아이디 복사" />
           </span>
+          {/* 메모 칸이 없는 좁은 화면에서는 아이디 아래에 붙인다 */}
+          {account.memo2 && <span className="block text-xs text-gray-500 md:hidden">{account.memo2}</span>}
         </td>
-        <td className="px-2 py-2">
-          <PasswordCell id={account.id} />
-        </td>
-        <td className="max-w-[200px] truncate px-2 py-2 text-xs" title={account.memo1}>
-          {account.memo1 || '-'}
-        </td>
-        {/* 메모2 는 '최근 작업 기록' 자리라 자주 바뀐다. 눌러서 바로 적게 둔다 */}
-        <td className="px-2 py-2 text-xs">
-          <input
-            value={memo2}
-            onChange={(event) => setMemo2(event.target.value)}
-            onBlur={() => void saveMemo2()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-              if (event.key === 'Escape') setMemo2(account.memo2);
-            }}
-            disabled={saving}
-            maxLength={255}
-            placeholder="-"
-            aria-label={`${account.loginId} 메모2`}
-            title={memo2}
-            className="w-[180px] rounded border border-transparent bg-transparent px-1 py-0.5 text-xs outline-none hover:border-gray-200 focus:border-zz-400 disabled:opacity-50"
-          />
-        </td>
-        <td className="px-2 py-2">
+        <td className="px-2 py-2.5">
           <RoleBadge role={account.role} />
         </td>
-        <td className="whitespace-nowrap px-2 py-2 text-xs">
-          {/* 수정 화면을 열지 않고 여기서 바로 바꾼다. 가장 자주 건드리는 값이다 */}
-          <select
-            value={account.usable ? '1' : '0'}
-            disabled={saving}
-            onChange={(event) => void onUsable(event.target.value === '1')}
-            aria-label={`${account.loginId} 상태`}
-            className={cn(
-              'rounded border border-transparent bg-transparent py-0.5 pl-1 pr-5 text-xs outline-none hover:border-gray-200 focus:border-zz-400 disabled:opacity-50',
-              account.usable ? 'text-emerald-700' : 'text-red-500',
-            )}
+        <td className="hidden whitespace-nowrap px-2 py-2.5 text-xs text-gray-500 sm:table-cell">
+          {account.lastWorkAt ? shortDate(account.lastWorkAt).slice(0, 8) : '-'}
+        </td>
+        <td className="hidden px-2 py-2.5 text-xs text-gray-600 md:table-cell">{account.memo2 || '-'}</td>
+        <td className="px-2 py-2.5 text-right">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(false);
+              onToggle();
+            }}
+            aria-expanded={open}
+            aria-label={`${account.loginId} 자세히`}
+            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100"
           >
-            <option value="1">사용 가능</option>
-            <option value="0">사용 불가</option>
-          </select>
-          {account.working && <span className="ml-1 rounded bg-violet-50 px-1 text-[10px] text-violet-700">작업 중</span>}
-        </td>
-        <td className="whitespace-nowrap px-2 py-2 text-xs text-gray-500" title={`로그인 확인 ${shortDate(account.lastLoginCheckAt)}`}>
-          {shortDate(account.lastWorkAt)}
-        </td>
-        <td className="whitespace-nowrap px-2 py-2 text-right">
-          <button type="button" onClick={onEdit} aria-label="수정" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100">
-            {editing ? <X size={14} /> : <Pencil size={14} />}
-          </button>
-          <button type="button" onClick={onDelete} aria-label="삭제" className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600">
-            <Trash2 size={14} />
+            <ChevronDown size={16} className={cn('transition-transform', open && 'rotate-180')} />
           </button>
         </td>
       </tr>
-      {editing && (
-        <tr>
-          <td colSpan={10} className="p-0">
-            <AccountForm
-              draft={{
-                id: account.id,
-                loginId: account.loginId,
-                password: '',
-                memo1: account.memo1,
-                memo2: account.memo2,
-                memo3: account.memo3,
-                profile: account.profile ?? '',
-                usable: account.usable,
-                role: account.role,
-                working: account.working,
-              }}
-              roles={roles}
-              profiles={profiles}
-              onDone={onSaved}
-            />
+
+      {open && (
+        <tr className="border-b border-gray-100">
+          <td colSpan={6} className="p-0">
+            {editing ? (
+              <AccountForm
+                draft={{
+                  id: account.id,
+                  loginId: account.loginId,
+                  password: '',
+                  memo1: account.memo1,
+                  memo2: account.memo2,
+                  memo3: account.memo3,
+                  profile: account.profile ?? '',
+                  usable: account.usable,
+                  role: account.role,
+                  working: account.working,
+                }}
+                roles={roles}
+                profiles={profiles}
+                onDone={onSaved}
+              />
+            ) : (
+              <div className="space-y-3 bg-gray-50 px-5 pb-4 pt-1">
+                <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 [&_dd]:min-w-0 [&_dd]:break-all [&_dd]:text-gray-800 [&_div]:flex [&_div]:items-center [&_dt]:w-20 [&_dt]:shrink-0 [&_dt]:text-gray-500">
+                  <div>
+                    <dt>비밀번호</dt>
+                    <dd>
+                      <PasswordCell id={account.id} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>계정 정보</dt>
+                    <dd>{account.memo1 || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt>최근 작업</dt>
+                    <dd>{shortDate(account.lastWorkAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>로그인 확인</dt>
+                    <dd>{shortDate(account.lastLoginCheckAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>블로그 프로필</dt>
+                    <dd>{account.profile || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt>번호</dt>
+                    <dd>{account.id}</dd>
+                  </div>
+                </dl>
+
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={saving} onClick={() => void move()} className={actionClass}>
+                    {account.usable ? <Ban size={13} /> : <CircleCheck size={13} />}
+                    {account.usable ? '사용 불가로 옮기기' : '사용 가능으로 옮기기'}
+                  </button>
+                  <button type="button" onClick={() => setEditing(true)} className={actionClass}>
+                    <Pencil size={13} /> 수정
+                  </button>
+                  <button type="button" onClick={onDelete} className={cn(actionClass, 'ml-auto text-red-600')}>
+                    <Trash2 size={13} /> 삭제
+                  </button>
+                </div>
+                {error && <p className="text-xs text-red-600">{error}</p>}
+              </div>
+            )}
           </td>
         </tr>
       )}
