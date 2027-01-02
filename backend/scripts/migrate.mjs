@@ -812,6 +812,21 @@ const steps = [
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
     ],
   },
+  {
+    name: 'nwork_roles — 네이버 계정 용도 종류',
+    check: (c) => hasTable(c, 'nwork_roles'),
+    sql: [
+      `CREATE TABLE nwork_roles (
+         name       VARCHAR(20)  NOT NULL,
+         sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+         PRIMARY KEY (name)
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`,
+      `INSERT INTO nwork_roles (name, sort_order) VALUES ('블로그', 1), ('밴드', 2), ('카페', 3)`,
+      // 이미 쓰고 있는 이름도 목록에 넣는다
+      `INSERT IGNORE INTO nwork_roles (name, sort_order)
+         SELECT DISTINCT task_role, 10 FROM nwork WHERE TRIM(task_role) NOT IN ('', '미사용')`,
+    ],
+  },
 ];
 
 /** 공개 주소 앞머리. 없으면 바꿀 것도 없다. */

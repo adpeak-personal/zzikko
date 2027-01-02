@@ -261,6 +261,13 @@ export interface NworkSummary {
   noRole: number;
 }
 
+/** 어드민이 정하는 용도 종류. '미사용'은 늘 있는 값이라 들어 있지 않다 */
+export interface NworkRole {
+  name: string;
+  /** 거르는 조건과 상관없이 이 용도를 쓰는 계정 전체 수 */
+  count: number;
+}
+
 /* ── 판매자 입점 신청 ── */
 
 export type SellerApplicationStatus = '신청' | '연락중' | '승인' | '보류';

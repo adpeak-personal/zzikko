@@ -26,6 +26,14 @@ const listQuery = z.object({
 
 // 컬럼 길이에 맞춘다 (n_id 100 · n_pwd 100 · 메모 255 · task_role 20)
 const role = z.string().trim().min(1, '용도를 입력해주세요.').max(20);
+/** '미사용' 은 용도를 안 정한 계정에 쓰는 값이라 종류로 만들 수 없다 */
+const assertNotReserved = (name: string) => {
+  if (name === nwork.NO_ROLE) throw badRequest(`'${nwork.NO_ROLE}'은 용도를 안 정한 계정에 쓰는 이름이라 만들 수 없습니다.`);
+};
+
+const findRole = async (name: string) =>
+  (await nwork.listRoles()).find((item) => item.name.toLowerCase() === name.toLowerCase());
+
 const accountBase = {
   loginId: z.string().trim().min(1, '아이디를 입력해주세요.').max(100),
   memo1: z.string().max(255).default(''),
@@ -87,8 +95,36 @@ export default async function nworkRoutes(app: FastifyInstance) {
   app.get('/admin/nwork', async (request) => {
     const filter = parse(listQuery, request.query);
     // 집계도 같은 조건을 받는다 — 화면의 숫자가 지금 보이는 범위와 맞아야 한다
-    const [list, summary] = await Promise.all([nwork.listAccounts(filter), nwork.summary(filter)]);
-    return { ...list, summary };
+    const [list, summary, roles] = await Promise.all([nwork.listAccounts(filter), nwork.summary(filter), nwork.listRoles()]);
+    return { ...list, summary, roles };
+  });
+
+  /* 용도 종류 — 이름으로 가리킨다. 화면을 열어 둔 사이 바뀌었을 수 있어 매번 다시 확인한다 */
+  app.post('/admin/nwork/roles', async (request, reply) => {
+    const { name } = parse(z.object({ name: role }), request.body);
+    assertNotReserved(name);
+    if (await findRole(name)) throw badRequest(`'${name}' 용도가 이미 있습니다.`);
+    await nwork.addRole(name);
+    return reply.code(201).send({ items: await nwork.listRoles() });
+  });
+
+  app.patch('/admin/nwork/roles', async (request) => {
+    const { from, to } = parse(z.object({ from: role, to: role }), request.body);
+    assertNotReserved(to);
+    const current = await findRole(from);
+    if (!current) throw notFound('용도');
+    const taken = await findRole(to);
+    if (taken && taken.name !== current.name) throw badRequest(`'${to}' 용도가 이미 있습니다.`);
+    await nwork.renameRole(current.name, to);
+    return { items: await nwork.listRoles() };
+  });
+
+  app.delete('/admin/nwork/roles', async (request) => {
+    const { name } = parse(z.object({ name: role }), request.query);
+    const current = await findRole(name);
+    if (!current) throw notFound('용도');
+    await nwork.removeRole(current.name);
+    return { items: await nwork.listRoles() };
   });
 
   app.get('/admin/nwork/:id/password', async (request) => {

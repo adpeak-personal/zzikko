@@ -644,6 +644,15 @@ CREATE TABLE IF NOT EXISTS nwork (
   UNIQUE KEY n_id (n_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- 계정 용도 종류 — 어드민이 더하고 고친다. nwork.task_role 에는 이름이 그대로 들어간다.
+-- '미사용'은 늘 있는 값이라 여기에 넣지 않는다
+CREATE TABLE IF NOT EXISTS nwork_roles (
+  name       VARCHAR(20)  NOT NULL,
+  sort_order INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+INSERT IGNORE INTO nwork_roles (name, sort_order) VALUES ('블로그', 1), ('밴드', 2), ('카페', 3);
+
 CREATE TABLE blog_drafts (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   profile_id INT UNSIGNED NOT NULL,

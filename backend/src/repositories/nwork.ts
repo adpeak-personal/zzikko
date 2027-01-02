@@ -1,6 +1,6 @@
 import type { RowDataPacket } from 'mysql2';
-import { execute, query, queryOne } from '../db/pool.js';
-import type { NworkAccount, NworkSummary, Paged } from '../types.js';
+import { execute, query, queryOne, withTransaction } from '../db/pool.js';
+import type { NworkAccount, NworkRole, NworkSummary, Paged } from '../types.js';
 
 /*
  * 네이버 작업 계정 (nwork).
@@ -145,6 +145,63 @@ export async function summary(filter: NworkFilter): Promise<NworkSummary> {
     roles: named.map((row) => ({ role: row.task_role as string, count: Number(row.n) })),
     noRole: blank,
   };
+}
+
+/* ── 용도 종류 ── */
+
+/** 아직 용도를 안 정한 계정의 값. 종류 목록에 없고, 지우거나 이름을 바꿀 수 없다 */
+export const NO_ROLE = '미사용';
+
+/**
+ * 용도 종류와 쓰는 계정 수.
+ *
+ * 목록에 없는데 계정에 적혀 있는 이름도 뒤에 붙인다 — 외부 프로그램이 직접 적은 값이
+ * 화면에서 안 보이면 고를 수도 고칠 수도 없다.
+ */
+export async function listRoles(): Promise<NworkRole[]> {
+  const [saved, used] = await Promise.all([
+    query<RowDataPacket & { name: string }>('SELECT name FROM nwork_roles ORDER BY sort_order, name'),
+    query<RowDataPacket & { name: string; n: number }>(
+      "SELECT task_role AS name, COUNT(*) AS n FROM nwork WHERE TRIM(task_role) NOT IN ('', ?) GROUP BY task_role ORDER BY task_role",
+      [NO_ROLE],
+    ),
+  ]);
+  // DB 는 대소문자를 가리지 않고 견준다
+  const key = (name: string) => name.toLowerCase();
+  const counts = new Map(used.map((row) => [key(row.name), Number(row.n)]));
+  const known = new Set(saved.map((row) => key(row.name)));
+  return [
+    ...saved.map((row) => ({ name: row.name, count: counts.get(key(row.name)) ?? 0 })),
+    ...used.filter((row) => !known.has(key(row.name))).map((row) => ({ name: row.name, count: Number(row.n) })),
+  ];
+}
+
+export async function addRole(name: string) {
+  await execute(
+    'INSERT INTO nwork_roles (name, sort_order) SELECT ?, COALESCE(MAX(sort_order), 0) + 1 FROM nwork_roles',
+    [name],
+  );
+}
+
+/** 이름을 바꾸면 그 용도를 쓰던 계정도 함께 바뀐다 */
+export async function renameRole(from: string, to: string) {
+  await withTransaction(async (conn) => {
+    // 목록에 없던 이름(외부 프로그램이 적은 값)을 고치는 경우도 있어, 없으면 새로 넣는다
+    await conn.execute('UPDATE nwork_roles SET name = ? WHERE name = ?', [to, from]);
+    await conn.execute(
+      'INSERT IGNORE INTO nwork_roles (name, sort_order) SELECT ?, COALESCE(MAX(sort_order), 0) + 1 FROM nwork_roles',
+      [to],
+    );
+    await conn.execute('UPDATE nwork SET task_role = ? WHERE task_role = ?', [to, from]);
+  });
+}
+
+/** 종류를 지운다. 계정은 지우지 않고 용도만 '미사용' 으로 돌린다 */
+export async function removeRole(name: string) {
+  await withTransaction(async (conn) => {
+    await conn.execute('UPDATE nwork SET task_role = ? WHERE task_role = ?', [NO_ROLE, name]);
+    await conn.execute('DELETE FROM nwork_roles WHERE name = ?', [name]);
+  });
 }
 
 export async function getAccount(id: number): Promise<NworkAccount | null> {
